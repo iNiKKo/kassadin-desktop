@@ -62,7 +62,13 @@ def check_deps():
         if not shutil.which(bin_name):
             missing.append({"name": pkg, "why": why})
             pkgs.append(pkg)
-    if not any(shutil.which(t) for t in ("konsole", "kitty", "alacritty", "foot", "wezterm", "gnome-terminal")):
+    has_term = any(shutil.which(t) for t in ("konsole", "kitty", "alacritty", "foot", "wezterm", "gnome-terminal"))
+    if not has_term:
+        for fp_dir in ("/var/lib/flatpak/app", os.path.join(DATA_DIR, "flatpak/app")):
+            if any(os.path.isdir(os.path.join(fp_dir, app)) for app in ("org.kde.konsole", "org.wezfurlong.wezterm", "com.mitchellh.ghostty")):
+                has_term = True
+                break
+    if not has_term:
         missing.append({"name": "konsole", "why": "Terminal emulator"})
         pkgs.append("konsole")
     # Check python-gobject for UDisks2 NVMe SMART
@@ -243,11 +249,8 @@ def apply_modules(selected_ids, manage_plasma=True):
                 dst = os.path.join(DATA_DIR, "icons/kassadin")
                 ensure_link(os.path.join(REPO_DIR, "icons-theme/kassadin"), dst) if en else remove_path(dst)
             elif mid == "wallpaper":
-                if en:
-                    r = run(["plasma-apply-wallpaperimage", os.path.join(REPO_DIR, "wallpaper/kassadin-obsidian-1440p.svg")])
-                    if r.returncode != 0:
-                        ok = False
-                        detail = r.stderr.strip() or r.stdout.strip()
+                # Applied after plasmashell restart below so org.kde.plasmashell is activatable
+                pass
             elif mid == "lockscreen":
                 loc_shell = os.path.join(DATA_DIR, "plasma/shells/org.kde.plasma.desktop")
                 sys_shell = "/usr/share/plasma/shells/org.kde.plasma.desktop"
@@ -419,6 +422,10 @@ if (d) {{
             log.append("PLASMA LAYOUT: " + ("APPLIED" if layout_ok else r.stderr.strip()))
             if not layout_ok:
                 diag_lines.append("[plasma-layout] " + r.stderr.strip())
+        if "wallpaper" in sel:
+            wr = run(["plasma-apply-wallpaperimage", os.path.join(REPO_DIR, "wallpaper/kassadin-obsidian-1440p.svg")], timeout=10)
+            if wr.returncode != 0:
+                diag_lines.append("[wallpaper] " + (wr.stderr.strip() or wr.stdout.strip()))
         if shutil.which("journalctl"):
             jr = run(["journalctl", "--user", "-u", "plasma-plasmashell.service", "--since", "15 seconds ago", "--no-pager"])
             j_errs = [l for l in jr.stdout.splitlines() if "error when loading applet" in l.lower() or "unexpected token" in l.lower() or "invalid corona" in l.lower()]
