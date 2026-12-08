@@ -35,6 +35,7 @@ MODULES = [
     {"id": "plasmoid-stamp", "name": "Wallpaper Stamp", "cat": "WIDGETS", "desc": "Bottom-right architectural ARCH // PLASMA 6 & live kernel watermark."},
     {"id": "kwin-nudge", "name": "KWin Spatial Grid & Anim 0.25x", "cat": "SYSTEM", "desc": "2..N spatial window grid, edge docking, slot restore, 1-above-instant animations."},
     {"id": "pipewire-lowlat", "name": "PipeWire 256q + BT Guard", "cat": "SYSTEM", "desc": "Sets PipeWire default quantum to 256 (~5.3ms) & prevents BT call-mode drop."},
+    {"id": "game-boost", "name": "Game Target Boost + LatencyMon", "cat": "EXPERIMENTAL", "desc": "3-step window-targeted FPS/latency booster + eBPF LatencyMon tools in CTRL."},
 ]
 
 
@@ -50,17 +51,20 @@ def check_deps():
     checks = [
         ("sensors", "lm_sensors", "CPU/GPU fallback sensors"),
         ("fastfetch", "fastfetch", "Fastfetch system info"),
-        ("konsole", "konsole", "Terminal / Boost / Uninstaller"),
-        ("gamemoded", "gamemode", "Game Mode CPU/I/O boost"),
         ("pw-metadata", "pipewire", "PipeWire low-latency audio"),
         ("pactl", "libpulse", "Audio & Bluetooth control"),
     ]
+    if is_installed("game-boost"):
+        checks.append(("gamemoded", "gamemode", "Game Mode CPU/I/O boost"))
     missing = []
     pkgs = []
     for bin_name, pkg, why in checks:
         if not shutil.which(bin_name):
             missing.append({"name": pkg, "why": why})
             pkgs.append(pkg)
+    if not any(shutil.which(t) for t in ("konsole", "kitty", "alacritty", "foot", "wezterm", "gnome-terminal")):
+        missing.append({"name": "konsole", "why": "Terminal emulator"})
+        pkgs.append("konsole")
     # Check python-gobject for UDisks2 NVMe SMART
     gi_r = run(["python3", "-c", "import gi; gi.require_version('UDisks', '2.0')"])
     if gi_r.returncode != 0:
@@ -137,6 +141,8 @@ def is_installed(mid):
         return os.path.exists(os.path.join(CFG_DIR, "fastfetch/config.jsonc"))
     if mid == "pipewire-lowlat":
         return os.path.exists(os.path.join(CFG_DIR, "pipewire/pipewire.conf.d/99-kassadin-lowlatency.conf"))
+    if mid == "game-boost":
+        return os.path.exists(os.path.join(CFG_DIR, "kassadin-boost-enabled"))
     return False
 
 
@@ -279,6 +285,13 @@ def apply_modules(selected_ids):
                 else:
                     remove_path(p1)
                     remove_path(p2)
+            elif mid == "game-boost":
+                flag = os.path.join(CFG_DIR, "kassadin-boost-enabled")
+                if en:
+                    os.makedirs(CFG_DIR, exist_ok=True)
+                    open(flag, "w").write("1\n")
+                else:
+                    remove_path(flag)
         except Exception as exc:
             ok = False
             detail = str(exc)
@@ -365,7 +378,7 @@ if (d) {{
     var pos = {{
         "org.kassadin.telemetry": [Math.max(64, g.width - 472), 64, 352, 240],
         "org.kassadin.sysstatus": [Math.max(64, g.width - 472), 320, 352, 420],
-        "org.kassadin.stamp":     [Math.max(64, g.width - 500), Math.max(80, g.height - 84), 380, 56],
+        "org.kassadin.stamp":     [Math.max(64, g.width - 500), Math.max(80, g.height - 102), 380, 56],
         "org.kassadin.stash":     [72, 48, 112, 80]
     }};
     for (var k = 0; k < wantDesk.length; k++) {{
@@ -478,6 +491,7 @@ HTML_PAGE = """<!doctype html>
   <button onclick="setCat('VISUAL',this)">VISUAL &amp; THEME</button>
   <button onclick="setCat('WIDGETS',this)">WIDGETS &amp; PANELS</button>
   <button onclick="setCat('SYSTEM',this)">SYSTEM &amp; PERF</button>
+  <button onclick="setCat('EXPERIMENTAL',this)">EXPERIMENTAL</button>
   <div style="margin-left:auto;display:flex;gap:8px;">
     <button onclick="restoreAll()" style="border-color:#D14343;color:#D14343;">RESTORE DEFAULTS</button>
     <button class="primary" onclick="applyNow()">APPLY SELECTED (<span id="selCnt">0</span>)</button>
@@ -510,7 +524,7 @@ HTML_PAGE = """<!doctype html>
 
 <script>
 let DATA = null, SEL = new Set(), CAT = 'ALL';
-const CAT_LABELS = { VISUAL: '01 // VISUAL & THEME', WIDGETS: '02 // WIDGETS & PANELS', SYSTEM: '03 // SYSTEM & PERFORMANCE' };
+const CAT_LABELS = { VISUAL: '01 // VISUAL & THEME', WIDGETS: '02 // WIDGETS & PANELS', SYSTEM: '03 // SYSTEM & PERFORMANCE', EXPERIMENTAL: '04 // EXPERIMENTAL' };
 
 function previewHtml(id, a) {
   const bg = a ? '#121314' : '#232629', brd = a ? '1px solid #2F3236' : '1px solid #4D5359', rad = a ? '0' : '6px', acc = a ? '#FF6200' : '#3DAEE9', txt = a ? '#D6D8D2' : '#EFF0F1';
@@ -572,7 +586,7 @@ function toggle(id) {
 function render() {
   document.getElementById('selCnt').textContent = SEL.size;
   const root = document.getElementById('sections'); root.innerHTML = '';
-  const cats = CAT === 'ALL' ? ['VISUAL', 'WIDGETS', 'SYSTEM'] : [CAT];
+  const cats = CAT === 'ALL' ? ['VISUAL', 'WIDGETS', 'SYSTEM', 'EXPERIMENTAL'] : [CAT];
   cats.forEach(cat => {
     const items = DATA.modules.filter(m => m.cat === cat);
     if (!items.length) return;
