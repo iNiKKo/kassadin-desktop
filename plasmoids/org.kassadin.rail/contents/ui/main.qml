@@ -17,6 +17,7 @@ PlasmoidItem {
     ListModel { id: trayListModel }
     property string trayScript: StandardPaths.writableLocation(StandardPaths.GenericDataLocation).toString().replace("file://", "") + "/kassadin/scripts/kassadin-tray.py"
     property string _lastTrayJson: ""
+    property bool _detectRan: false
 
     P5.DataSource {
         id: trayExec
@@ -29,6 +30,12 @@ PlasmoidItem {
                     disconnectSource(src)
                     return
                 }
+            } else if (src.indexOf("DETECT_LAUNCHERS") !== -1) {
+                var arr = out.split("\n").filter(function(x) { return x.trim().length > 0 })
+                if (arr.length > 0) tasksModel.launcherList = arr
+                disconnectSource(src)
+                return
+            }
                 try {
                     var parsed = JSON.parse(out)
                     root._lastTrayJson = out
@@ -47,6 +54,13 @@ PlasmoidItem {
         function run(cmd) { connectSource(cmd) }
     }
 
+    function detectInstalledLaunchers() {
+        root._detectRan = true
+        trayExec.run("sh -c '# DETECT_LAUNCHERS\nfor d in org.kde.konsole.desktop kitty.desktop alacritty.desktop org.kde.dolphin.desktop thunar.desktop zen.desktop firefox.desktop chromium.desktop google-chrome.desktop; do if [ -f \"$HOME/.local/share/applications/$d\" ] || [ -f \"/usr/share/applications/$d\" ] || [ -f \"/var/lib/flatpak/exports/share/applications/$d\" ]; then echo \"applications:$d\"; fi; done | head -n 4'")
+    }
+
+    Component.onCompleted: detectInstalledLaunchers()
+
     function refreshTray() {
         trayExec.run("python3 \"" + root.trayScript + "\" list")
     }
@@ -60,7 +74,11 @@ PlasmoidItem {
     }
 
     function isPinnedApp(appName, appId) {
-        var s = ((appName || "") + " " + (appId || "")).toLowerCase()
+        var id = String(appId || "")
+        for (var i = 0; i < tasksModel.launcherList.length; i++) {
+            if (tasksModel.launcherList[i] === id) return true
+        }
+        var s = ((appName || "") + " " + id).toLowerCase()
         return s.indexOf("konsole") !== -1 || s.indexOf("dolphin") !== -1 || s.indexOf("zen") !== -1
     }
 
@@ -107,11 +125,8 @@ PlasmoidItem {
         launchInPlace: true
         separateLaunchers: false
         filterMinimized: false
-        launcherList: [
-            "applications:org.kde.konsole.desktop",
-            "applications:org.kde.dolphin.desktop",
-            "applications:zen.desktop"
-        ]
+        launcherList: []
+        onCountChanged: if (tasksModel.launcherList.length === 0 && !root._detectRan) root.detectInstalledLaunchers()
     }
 
     // Background / minimized apps ONLY (filterNotMinimized hides all visible windows)
