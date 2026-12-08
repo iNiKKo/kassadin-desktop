@@ -40,10 +40,12 @@ PlasmoidItem {
                     railCol.updateHasBg()
                 } catch (e) {}
             } else if (src.indexOf("DETECT_LAUNCHERS") !== -1) {
-                var arr = out.split("\n").filter(function(x) { return x.trim().length > 0 })
-                Plasmoid.configuration.pinnedApps = arr.join(",")
-                Plasmoid.configuration.pinnedInitialized = true
-                tasksModel.launcherList = arr
+                if (!Plasmoid.configuration.pinnedInitialized) {
+                    var arr = out.split("\n").filter(function(x) { return x.trim().length > 0 })
+                    Plasmoid.configuration.pinnedApps = arr.join(",")
+                    Plasmoid.configuration.pinnedInitialized = true
+                    tasksModel.launcherList = arr
+                }
             } else if (src.indexOf("kassadin-tray.py") !== -1 && src.indexOf(" kill") !== -1) {
                 root._lastTrayJson = ""
                 refreshTray()
@@ -71,6 +73,12 @@ PlasmoidItem {
         } else {
             detectInstalledLaunchers()
         }
+    }
+
+    Connections {
+        target: Plasmoid.configuration
+        function onPinnedAppsChanged() { if (Plasmoid.configuration.pinnedInitialized) root.loadPinnedApps() }
+        function onPinnedInitializedChanged() { if (Plasmoid.configuration.pinnedInitialized) root.loadPinnedApps() }
     }
 
     Component.onCompleted: loadPinnedApps()
