@@ -78,7 +78,7 @@ PlasmoidItem {
         connectedSources: []
         onNewData: function(sourceName, data) {
             var out = (data["stdout"] || "").trim()
-            if (sourceName === "hostname") {
+            if (sourceName === "uname -n") {
                 if (out.length > 0) root.hostName = out.toUpperCase()
             } else if (sourceName.indexOf("nmcli radio wifi") === 0 && sourceName.indexOf("on") === -1 && sourceName.indexOf("off") === -1) {
                 root.wifiState = out.toUpperCase() === "ENABLED" ? "ON" : "OFF"
@@ -139,7 +139,7 @@ PlasmoidItem {
     }
 
     Component.onCompleted: {
-        exec.run("hostname")
+        exec.run("uname -n")
         exec.run("sh -c 'test -f \"$HOME/.config/kassadin-boost-enabled\" && echo BOOST_OK || true'")
     }
 
