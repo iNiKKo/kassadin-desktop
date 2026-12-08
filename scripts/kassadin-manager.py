@@ -185,13 +185,27 @@ def apply_modules(selected_ids):
             if en:
                 run(["plasma-apply-wallpaperimage", os.path.join(REPO_DIR, "wallpaper/kassadin-obsidian-1440p.svg")])
         elif mid == "lockscreen":
-            dst = os.path.join(DATA_DIR, "plasma/shells/org.kde.plasma.desktop/contents/lockscreen/LockScreen.qml")
+            loc_shell = os.path.join(DATA_DIR, "plasma/shells/org.kde.plasma.desktop")
+            sys_shell = "/usr/share/plasma/shells/org.kde.plasma.desktop"
             src = os.path.join(REPO_DIR, "lockscreen/LockScreen.qml")
-            if en and os.path.exists(src):
-                os.makedirs(os.path.dirname(dst), exist_ok=True)
-                shutil.copy2(src, dst)
+            if en and os.path.exists(src) and os.path.isdir(sys_shell):
+                os.makedirs(os.path.join(loc_shell, "contents/lockscreen"), exist_ok=True)
+                shutil.copy2(os.path.join(sys_shell, "metadata.json"), os.path.join(loc_shell, "metadata.json"))
+                for item in os.listdir(os.path.join(sys_shell, "contents")):
+                    if item == "lockscreen":
+                        continue
+                    dst_item = os.path.join(loc_shell, "contents", item)
+                    if not os.path.exists(dst_item):
+                        os.symlink(os.path.join(sys_shell, "contents", item), dst_item)
+                for item in os.listdir(os.path.join(sys_shell, "contents/lockscreen")):
+                    if item == "LockScreen.qml":
+                        continue
+                    dst_item = os.path.join(loc_shell, "contents/lockscreen", item)
+                    if not os.path.exists(dst_item):
+                        os.symlink(os.path.join(sys_shell, "contents/lockscreen", item), dst_item)
+                shutil.copy2(src, os.path.join(loc_shell, "contents/lockscreen/LockScreen.qml"))
             elif not en:
-                remove_path(dst)
+                remove_path(loc_shell)
         elif mid.startswith("plasmoid-"):
             name = "org.kassadin." + mid.split("-", 1)[1]
             dst = os.path.join(DATA_DIR, "plasma/plasmoids", name)
