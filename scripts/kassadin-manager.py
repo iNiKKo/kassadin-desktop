@@ -23,17 +23,17 @@ MODULES = [
     {"id": "wallpaper", "name": "Obsidian Grid Wallpaper", "cat": "VISUAL", "desc": "Architectural grid & registration marks wallpaper (scales to any monitor)."},
     {"id": "lockscreen", "name": "Lockscreen (Meta+L)", "cat": "VISUAL", "desc": "Split Signal Orange lockscreen with vertical password bars & orange cursor."},
     {"id": "konsole-fastfetch", "name": "Konsole & Fastfetch", "cat": "VISUAL", "desc": "IBM Plex Mono terminal profile & custom ASCII KASSADIN fastfetch config."},
-    {"id": "plasmoid-topclock", "name": "Top Clock & Calendar", "cat": "WIDGETS", "desc": "Fixed-width Chakra Petch clock & calendar popup centered in the top bar."},
+    {"id": "plasmoid-topclock", "name": "Top Clock & Calendar", "cat": "WIDGETS", "desc": "Fixed-width Chakra Petch clock & calendar popup on the top-right bar."},
     {"id": "plasmoid-controls", "name": "CTRL + Game Target Boost", "cat": "WIDGETS", "desc": "Audio/BT/Network drawer + 3-step Window-Targeted Game Boost & LatencyMon."},
     {"id": "plasmoid-rail", "name": "Left Dock Rail & Tray", "cat": "WIDGETS", "desc": "Middle-left vertical app rail with window slices and auto-detected default apps."},
     {"id": "plasmoid-launcher", "name": "KASSADIN Launcher + Uninstaller", "cat": "WIDGETS", "desc": "Spotlight search with right-click uninstall & Installed Apps batch tab."},
-    {"id": "plasmoid-telemetry", "name": "SYS // TELEMETRY HUD", "cat": "WIDGETS", "desc": "12-segment CPU/GPU/MEM/DISK/NET/USB HUD with +90° vertical collapse."},
+    {"id": "plasmoid-telemetry", "name": "SYS // TELEMETRY HUD", "cat": "WIDGETS", "desc": "12-segment multi-CPU/GPU/MEM/DISK/NET/USB HUD with +90° vertical collapse."},
     {"id": "plasmoid-sysstatus", "name": "SYS // HEALTH Monitor", "cat": "WIDGETS", "desc": "Boot time, NVMe SMART health, failed systemd units, inline sudo updater."},
     {"id": "plasmoid-mediadeck", "name": "MEDIA // DECK", "cat": "WIDGETS", "desc": "Auto-hiding MPRIS strip with progress hairline & sink switcher."},
     {"id": "plasmoid-notifications", "name": "Notifications & DND", "cat": "WIDGETS", "desc": "Top-right 0px floating toasts with Wayland zero-height crash guard."},
     {"id": "plasmoid-stash", "name": "Desktop Stash Folder", "cat": "WIDGETS", "desc": "Collapsible desktop file stash tile."},
     {"id": "plasmoid-stamp", "name": "Wallpaper Stamp", "cat": "WIDGETS", "desc": "Bottom-right architectural ARCH // PLASMA 6 & live kernel watermark."},
-    {"id": "kwin-nudge", "name": "KWin Spatial Grid & Dock", "cat": "SYSTEM", "desc": "2..N spatial window grid, edge docking, slot restore, TopLeft Overview."},
+    {"id": "kwin-nudge", "name": "KWin Spatial Grid & Anim 0.25x", "cat": "SYSTEM", "desc": "2..N spatial window grid, edge docking, slot restore, 1-above-instant animations."},
     {"id": "pipewire-lowlat", "name": "PipeWire 256q + BT Guard", "cat": "SYSTEM", "desc": "Sets PipeWire default quantum to 256 (~5.3ms) & prevents BT call-mode drop."},
 ]
 
@@ -43,6 +43,41 @@ def run(cmd, timeout=15):
         return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
     except Exception as e:
         return subprocess.CompletedProcess(cmd, 1, "", str(e))
+
+
+def check_deps():
+    """Check runtime/optional dependencies and build a distro install command."""
+    checks = [
+        ("sensors", "lm_sensors", "CPU/GPU fallback sensors"),
+        ("fastfetch", "fastfetch", "Fastfetch system info"),
+        ("konsole", "konsole", "Terminal / Boost / Uninstaller"),
+        ("gamemoded", "gamemode", "Game Mode CPU/I/O boost"),
+        ("pw-metadata", "pipewire", "PipeWire low-latency audio"),
+        ("pactl", "libpulse", "Audio & Bluetooth control"),
+    ]
+    missing = []
+    pkgs = []
+    for bin_name, pkg, why in checks:
+        if not shutil.which(bin_name):
+            missing.append({"name": pkg, "why": why})
+            pkgs.append(pkg)
+    # Check python-gobject for UDisks2 NVMe SMART
+    gi_r = run(["python3", "-c", "import gi; gi.require_version('UDisks', '2.0')"])
+    if gi_r.returncode != 0:
+        r2 = run(["python3", "-c", "from gi.repository import Gio"])
+        if r2.returncode != 0:
+            missing.append({"name": "python-gobject", "why": "NVMe SMART health"})
+            pkgs.append("python-gobject")
+
+    install_cmd = ""
+    if pkgs:
+        if shutil.which("pacman"):
+            install_cmd = "sudo pacman -S --needed " + " ".join(pkgs)
+        elif shutil.which("apt-get"):
+            install_cmd = "sudo apt install -y " + " ".join(pkgs)
+        elif shutil.which("dnf"):
+            install_cmd = "sudo dnf install -y " + " ".join(pkgs)
+    return {"missing": missing, "install_cmd": install_cmd}
 
 
 def check_git_update():
@@ -73,22 +108,12 @@ def probe_system():
         if line.startswith("Model name:"):
             cpu = line.split(":", 1)[1].strip()
             break
-    gpu = "None / Headless"
+    gpu = "Headless"
     for line in run(["lspci"]).stdout.splitlines():
         if any(k in line for k in ("VGA", "3D controller", "Display controller")):
             gpu = line.split(":", 2)[-1].strip()
             break
-    return {
-        "host": host,
-        "user": os.environ.get("USER", "user"),
-        "kernel": kernel,
-        "cpu": cpu,
-        "gpu": gpu,
-        "has_plasma": shutil.which("plasmashell") is not None,
-        "has_pw": shutil.which("pw-metadata") is not None,
-        "has_bt": bool(run(["pactl", "list", "cards"]).stdout.count("bluez_card")) if shutil.which("pactl") else False,
-        "repo": REPO_DIR,
-    }
+    return {"host": host, "user": os.environ.get("USER", "user"), "kernel": kernel, "cpu": cpu, "gpu": gpu}
 
 
 def is_installed(mid):
@@ -103,8 +128,7 @@ def is_installed(mid):
     if mid == "wallpaper":
         return os.path.exists(os.path.join(DATA_DIR, "kassadin/wallpaper/kassadin-obsidian-1440p.svg"))
     if mid.startswith("plasmoid-"):
-        name = "org.kassadin." + mid.split("-", 1)[1]
-        return os.path.exists(os.path.join(DATA_DIR, "plasma/plasmoids", name))
+        return os.path.exists(os.path.join(DATA_DIR, "plasma/plasmoids", "org.kassadin." + mid.split("-", 1)[1]))
     if mid == "kwin-nudge":
         return os.path.exists(os.path.join(DATA_DIR, "kwin/scripts/kassadin-smart-nudge"))
     if mid == "lockscreen":
@@ -144,9 +168,7 @@ def remove_path(dst):
 def apply_modules(selected_ids):
     ensure_link(REPO_DIR, os.path.join(DATA_DIR, "kassadin"))
     sel = set(selected_ids)
-    log = []
-    results = []
-    diag_lines = []
+    log, results, diag_lines = [], [], []
 
     for m in MODULES:
         mid = m["id"]
@@ -236,6 +258,7 @@ def apply_modules(selected_ids):
                 ensure_link(os.path.join(REPO_DIR, "kwin-scripts/kassadin-smart-nudge"), dst) if en else remove_path(dst)
                 if shutil.which("kwriteconfig6"):
                     run(["kwriteconfig6", "--file", os.path.join(CFG_DIR, "kwinrc"), "--group", "Plugins", "--key", "kassadin-smart-nudgeEnabled", "true" if en else "false"])
+                    run(["kwriteconfig6", "--file", os.path.join(CFG_DIR, "kwinrc"), "--group", "KDE", "--key", "AnimationDurationFactor", "0.25" if en else "1"])
                 if shutil.which("qdbus6"):
                     run(["qdbus6", "org.kde.KWin", "/KWin", "reconfigure"])
             elif mid == "konsole-fastfetch":
@@ -276,8 +299,8 @@ def apply_modules(selected_ids):
         want_left = [p for m, p in [("plasmoid-rail", "org.kassadin.rail"), ("plasmoid-launcher", "org.kassadin.launcher")] if m in sel]
         want_top = [p for m, p in [
             ("plasmoid-controls", "org.kassadin.controls"),
-            ("plasmoid-topclock", "org.kassadin.topclock"),
             ("plasmoid-mediadeck", "org.kassadin.mediadeck"),
+            ("plasmoid-topclock", "org.kassadin.topclock"),
             ("plasmoid-notifications", "org.kassadin.notifications"),
         ] if m in sel]
         want_desk = [p for m, p in [
@@ -300,7 +323,8 @@ if (wantLeft.length > 0 || wantTop.length > 0) {{
     if (wantLeft.length > 0) {{
         var lp = new Panel;
         lp.location = "left";
-        lp.height = 48;
+        lp.height = 46;
+        lp.floating = false;
         lp.addWidget("org.kde.plasma.panelspacer");
         if (wantLeft.indexOf("org.kassadin.rail") !== -1) {{
             lp.addWidget("org.kassadin.rail");
@@ -313,18 +337,20 @@ if (wantLeft.length > 0 || wantTop.length > 0) {{
     if (wantTop.length > 0) {{
         var tp = new Panel;
         tp.location = "top";
-        tp.height = 36;
+        tp.height = 34;
+        tp.floating = false;
         if (wantLeft.length > 0) {{
+            tp.lengthMode = "custom";
             tp.alignment = "right";
-            tp.minimumLength = Math.max(400, g.width - 48);
-            tp.maximumLength = Math.max(400, g.width - 48);
+            tp.offset = 0;
+            tp.minimumLength = Math.max(400, g.width - 46);
+            tp.maximumLength = Math.max(400, g.width - 46);
         }}
         if (wantTop.indexOf("org.kassadin.controls") !== -1) tp.addWidget("org.kassadin.controls");
         tp.addWidget("org.kde.plasma.pager");
         tp.addWidget("org.kde.plasma.panelspacer");
-        if (wantTop.indexOf("org.kassadin.topclock") !== -1) tp.addWidget("org.kassadin.topclock");
-        tp.addWidget("org.kde.plasma.panelspacer");
         if (wantTop.indexOf("org.kassadin.mediadeck") !== -1) tp.addWidget("org.kassadin.mediadeck");
+        if (wantTop.indexOf("org.kassadin.topclock") !== -1) tp.addWidget("org.kassadin.topclock");
         if (wantTop.indexOf("org.kassadin.notifications") !== -1) tp.addWidget("org.kassadin.notifications");
     }}
 }}
@@ -332,25 +358,20 @@ var d = desktops()[0];
 if (d) {{
     var dws = d.widgets();
     for (var i = dws.length - 1; i >= 0; i--) {{
-        if (dws[i].type.indexOf("org.kassadin.") === 0 && wantDesk.indexOf(dws[i].type) === -1) {{
+        if (dws[i].type.indexOf("org.kassadin.") === 0) {{
             dws[i].remove();
         }}
     }}
-    dws = d.widgets();
-    var present = {{}};
-    for (var i = 0; i < dws.length; i++) present[dws[i].type] = true;
     var pos = {{
-        "org.kassadin.telemetry": [Math.max(64, g.width - 420), 64, 352, 240],
-        "org.kassadin.sysstatus": [Math.max(64, g.width - 420), 320, 352, 420],
-        "org.kassadin.stamp":     [Math.max(64, g.width - 468), Math.max(80, g.height - 110), 380, 56],
+        "org.kassadin.telemetry": [Math.max(64, g.width - 472), 64, 352, 240],
+        "org.kassadin.sysstatus": [Math.max(64, g.width - 472), 320, 352, 420],
+        "org.kassadin.stamp":     [Math.max(64, g.width - 500), Math.max(80, g.height - 110), 380, 56],
         "org.kassadin.stash":     [72, 48, 112, 80]
     }};
     for (var k = 0; k < wantDesk.length; k++) {{
         var t = wantDesk[k];
-        if (!present[t]) {{
-            var p = pos[t];
-            d.addWidget(t, p[0], p[1], p[2], p[3]);
-        }}
+        var p = pos[t];
+        d.addWidget(t, p[0], p[1], p[2], p[3]);
     }}
 }}
 """
@@ -381,6 +402,7 @@ def restore_defaults():
         run(["kwriteconfig6", "--file", os.path.join(CFG_DIR, "plasmarc"), "--group", "Theme", "--key", "name", "default"])
         run(["kwriteconfig6", "--file", os.path.join(CFG_DIR, "kwinrc"), "--group", "Compositing", "--key", "LatencyPolicy", "--delete"])
         run(["kwriteconfig6", "--file", os.path.join(CFG_DIR, "kwinrc"), "--group", "Compositing", "--key", "AllowTearing", "--delete"])
+        run(["kwriteconfig6", "--file", os.path.join(CFG_DIR, "kwinrc"), "--group", "KDE", "--key", "AnimationDurationFactor", "--delete"])
     if shutil.which("qdbus6"):
         run(["qdbus6", "org.kde.KWin", "/KWin", "reconfigure"])
     if shutil.which("systemctl") and shutil.which("plasmashell"):
@@ -396,8 +418,6 @@ def self_update():
     r = run(["git", "-C", REPO_DIR, "pull", "--ff-only"], timeout=30)
     if r.returncode != 0:
         return {"ok": False, "msg": r.stderr.strip() or r.stdout.strip()}
-    # Re-exec self so newly pulled layout/module code runs
-    sel_args = []
     if installed:
         res = subprocess.run(
             ["python3", os.path.abspath(__file__), "--apply-list", ",".join(installed)],
@@ -405,119 +425,137 @@ def self_update():
         )
         try:
             out = json.loads(res.stdout)
-            return {"ok": True, "msg": r.stdout.strip() or "Updated & re-applied.", "applied": out.get("log", [])}
+            return {"ok": out.get("ok", True), "msg": r.stdout.strip() or "Updated.", "applied": out.get("results", []), "diagnostics": out.get("diagnostics", "")}
         except Exception:
             pass
-    return {"ok": True, "msg": r.stdout.strip() or "Updated.", "applied": []}
+    return {"ok": True, "msg": r.stdout.strip() or "Updated.", "applied": [], "diagnostics": ""}
 
 
 HTML_PAGE = """<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><title>KASSADIN // MODULAR INSTALLER</title>
+<html lang="en"><head><meta charset="utf-8"><title>KASSADIN // INSTALLER</title>
 <style>
   :root{--bg:#121314;--panel:#191B1D;--brd:#2F3236;--txt:#D6D8D2;--mut:#7A7E78;--org:#FF6200;}
   *{box-sizing:border-box;border-radius:0!important;}
-  body{margin:0;background:var(--bg);color:var(--txt);font-family:monospace;padding:24px;}
-  .top{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--brd);padding-bottom:14px;margin-bottom:16px;gap:12px;flex-wrap:wrap;}
+  body{margin:0;background:var(--bg);color:var(--txt);font-family:monospace;padding:22px;}
+  .top{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--brd);padding-bottom:12px;margin-bottom:14px;gap:12px;flex-wrap:wrap;}
   .tag{background:var(--org);color:#121314;padding:4px 10px;font-weight:700;letter-spacing:1.5px;}
-  .hw{background:var(--panel);border:1px solid var(--brd);border-left:3px solid var(--org);padding:12px 16px;margin-bottom:16px;font-size:12px;line-height:1.6;}
-  .bar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:18px;align-items:center;}
-  button{background:#1B1D20;color:var(--txt);border:1px solid var(--brd);padding:7px 14px;cursor:pointer;font-family:monospace;font-weight:700;}
+  .deps{background:#1B1712;border:1px solid #59391A;border-left:3px solid #FF9E2C;padding:10px 14px;margin-bottom:14px;font-size:11px;display:none;justify-content:space-between;align-items:center;gap:12px;}
+  .bar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px;align-items:center;}
+  button{background:#1B1D20;color:var(--txt);border:1px solid var(--brd);padding:7px 13px;cursor:pointer;font-family:monospace;font-weight:700;font-size:11px;}
   button:hover,button.act{border-color:var(--org);color:var(--org);}
   button.primary{background:var(--org);color:#121314;border-color:var(--org);}
-  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(310px,1fr));gap:14px;}
-  .card{background:var(--panel);border:1px solid var(--brd);padding:14px;display:flex;flex-direction:column;gap:8px;cursor:pointer;user-select:none;transition:border-color 120ms;}
+  .sec-head{display:flex;align-items:center;gap:10px;margin:20px 0 10px;color:var(--org);font-size:11px;font-weight:700;letter-spacing:1.4px;}
+  .sec-head::after{content:"";flex:1;height:1px;background:var(--brd);}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(310px,1fr));gap:12px;}
+  .card{background:var(--panel);border:1px solid var(--brd);padding:13px;display:flex;flex-direction:column;gap:8px;cursor:pointer;user-select:none;transition:border-color 120ms;}
   .card:hover{border-color:#5C605A;}
   .card.sel{border-color:var(--org);background:#1C1916;}
   .row{display:flex;justify-content:space-between;align-items:center;gap:8px;}
   .chk{width:16px;height:16px;border:1px solid var(--brd);background:#121314;display:inline-flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;color:#121314;flex-shrink:0;}
   .card.sel .chk{background:var(--org);border-color:var(--org);}
-  .prev{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:2px 0;}
-  .shot{background:#0D0E10;border:1px solid #26292D;padding:6px;display:flex;flex-direction:column;gap:4px;}
+  .prev{display:grid;grid-template-columns:1fr 1fr;gap:6px;}
+  .shot{background:#0D0E10;border:1px solid #26292D;padding:5px;display:flex;flex-direction:column;gap:3px;}
   .shot.aft{border-color:#4A2914;}
-  .slbl{font-size:9px;color:var(--mut);display:flex;justify-content:space-between;}
+  .slbl{font-size:8px;color:var(--mut);display:flex;justify-content:space-between;}
   .shot.aft .slbl{color:var(--org);}
-  .sbox{height:48px;display:flex;align-items:center;justify-content:center;overflow:hidden;}
+  .sbox{height:46px;display:flex;align-items:center;justify-content:center;overflow:hidden;padding:2px;}
   .desc{font-size:11px;color:var(--mut);line-height:1.4;}
-  #out{margin-top:16px;background:#0D0E10;border:1px solid var(--brd);padding:10px;font-size:11px;white-space:pre-wrap;display:none;}
+  .modal-bg{display:none;position:fixed;inset:0;background:rgba(0,0,0,0.82);z-index:999;align-items:center;justify-content:center;padding:20px;}
+  .modal-bg.open{display:flex;}
+  .modal{width:min(760px,100%);max-height:86vh;overflow:auto;background:#151719;border:1px solid var(--org);padding:18px;}
 </style></head><body>
 <div class="top">
-  <div style="display:flex;gap:12px;align-items:center;">
+  <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
     <span class="tag">KASSADIN // INSTALLER</span>
+    <span id="hwLine" style="color:var(--mut);font-size:11px;">Probing…</span>
     <span id="updBadge" style="font-size:11px;display:flex;gap:8px;align-items:center;"></span>
   </div>
-  <span id="host" style="color:var(--mut);font-size:12px;"></span>
 </div>
-<div class="hw" id="hw">Probing hardware…</div>
+<div id="depsBar" class="deps"></div>
 <div class="bar">
-  <span style="color:var(--mut)">FILTER:</span>
+  <span style="color:var(--mut);font-size:11px;">CATEGORY:</span>
   <button class="act" onclick="setCat('ALL',this)">ALL</button>
-  <button onclick="setCat('VISUAL',this)">VISUAL / THEME</button>
-  <button onclick="setCat('WIDGETS',this)">WIDGETS / PANELS</button>
-  <button onclick="setCat('SYSTEM',this)">SYSTEM / PERF</button>
+  <button onclick="setCat('VISUAL',this)">VISUAL &amp; THEME</button>
+  <button onclick="setCat('WIDGETS',this)">WIDGETS &amp; PANELS</button>
+  <button onclick="setCat('SYSTEM',this)">SYSTEM &amp; PERF</button>
   <div style="margin-left:auto;display:flex;gap:8px;">
     <button onclick="restoreAll()" style="border-color:#D14343;color:#D14343;">RESTORE DEFAULTS</button>
     <button class="primary" onclick="applyNow()">APPLY SELECTED (<span id="selCnt">0</span>)</button>
   </div>
 </div>
-<div class="grid" id="grid"></div>
-<div id="progWrap" style="display:none;margin-top:18px;background:#191B1D;border:1px solid var(--brd);padding:14px;">
-  <div style="display:flex;justify-content:space-between;font-size:11px;margin-bottom:8px;">
-    <span id="progTitle">APPLYING MODULES...</span>
-    <span id="progPct" style="color:var(--org);font-weight:700;">0%</span>
-  </div>
-  <div style="width:100%;height:8px;background:#101113;border:1px solid var(--brd);">
-    <div id="progBar" style="width:0%;height:100%;background:var(--org);transition:width 220ms;"></div>
-  </div>
-  <div id="resList" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:6px;margin-top:12px;font-size:11px;"></div>
-  <div id="diagBox" style="display:none;margin-top:12px;background:#101113;border:1px solid #D14343;padding:10px;">
-    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
-      <span style="color:#D14343;font-weight:700;font-size:11px;">FAILURE DIAGNOSTIC REPORT (PASTE TO FIX)</span>
-      <button onclick="copyDiag()" style="padding:3px 10px;font-size:10px;border-color:#D14343;color:#D14343;">COPY REPORT</button>
+<div id="sections"></div>
+
+<div id="progModal" class="modal-bg">
+  <div class="modal">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+      <span id="progTitle" style="font-weight:700;font-size:12px;">APPLYING MODULES...</span>
+      <span id="progPct" style="color:var(--org);font-weight:700;">0%</span>
     </div>
-    <pre id="diagPre" style="margin:0;white-space:pre-wrap;font-size:11px;color:#E2B4B4;"></pre>
+    <div style="width:100%;height:8px;background:#0D0E10;border:1px solid var(--brd);">
+      <div id="progBar" style="width:0%;height:100%;background:var(--org);transition:width 220ms;"></div>
+    </div>
+    <div id="resList" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:6px;margin-top:12px;font-size:11px;"></div>
+    <div id="diagBox" style="display:none;margin-top:12px;background:#101113;border:1px solid #D14343;padding:10px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+        <span style="color:#D14343;font-weight:700;font-size:11px;">FAILURE REPORT (PASTE TO FIX)</span>
+        <button onclick="copyDiag()" style="padding:3px 10px;font-size:10px;border-color:#D14343;color:#D14343;">COPY REPORT</button>
+      </div>
+      <pre id="diagPre" style="margin:0;white-space:pre-wrap;font-size:11px;color:#E2B4B4;"></pre>
+    </div>
+    <div style="display:flex;justify-content:flex-end;margin-top:14px;">
+      <button id="modalClose" onclick="closeModal()" style="display:none;">CLOSE</button>
+    </div>
   </div>
 </div>
+
 <script>
 let DATA = null, SEL = new Set(), CAT = 'ALL';
+const CAT_LABELS = { VISUAL: '01 // VISUAL & THEME', WIDGETS: '02 // WIDGETS & PANELS', SYSTEM: '03 // SYSTEM & PERFORMANCE' };
 
-function previewHtml(id, after) {
-  const bg = after ? '#121314' : '#232629';
-  const brd = after ? '1px solid #2F3236' : '1px solid #4D5359';
-  const rad = after ? '0px' : '6px';
-  const acc = after ? '#FF6200' : '#3DAEE9';
-  const txt = after ? '#D6D8D2' : '#EFF0F1';
-  if (id === 'lockscreen') {
-    return after
-      ? `<div style="width:100%;height:42px;display:grid;grid-template-columns:1fr 1fr;border:1px solid #2F3236"><div style="background:#121314;display:flex;align-items:center;justify-content:center;font-size:8px;color:#D6D8D2">14:02</div><div style="background:#D45800;display:flex;align-items:center;padding:4px;gap:2px"><i style="width:3px;height:8px;background:#D6D8D2"></i><i style="width:3px;height:8px;background:#D6D8D2"></i><i style="width:3px;height:8px;background:#D6D8D2"></i><i style="width:1.5px;height:8px;background:#FF6200"></i></div></div>`
-      : `<div style="width:100%;height:42px;background:#23303d;border-radius:4px;display:flex;align-items:center;justify-content:center;gap:4px"><i style="width:5px;height:5px;border-radius:50%;background:#fff"></i><i style="width:5px;height:5px;border-radius:50%;background:#fff"></i><i style="width:5px;height:5px;border-radius:50%;background:#fff"></i></div>`;
+function previewHtml(id, a) {
+  const bg = a ? '#121314' : '#232629', brd = a ? '1px solid #2F3236' : '1px solid #4D5359', rad = a ? '0' : '6px', acc = a ? '#FF6200' : '#3DAEE9', txt = a ? '#D6D8D2' : '#EFF0F1';
+  switch (id) {
+    case 'colors': return `<div style="width:100%;height:38px;background:${bg};border:${brd};border-radius:${rad};padding:4px;display:flex;gap:4px;align-items:center"><span style="width:12px;height:12px;background:${acc};border-radius:${rad}"></span><span style="flex:1;height:8px;background:${a?'#1C1E21':'#31363B'};border-radius:${rad}"></span></div>`;
+    case 'fonts': return `<div style="font-family:${a?'sans-serif':'serif'};font-size:11px;letter-spacing:${a?'2px':'0'};color:${txt}">${a?'KASSADIN // 01':'System Sans'}</div>`;
+    case 'gtk': return `<div style="width:100%;height:38px;background:${bg};border:1px solid ${a?'#FF6200':'#4D5359'};border-radius:${rad};padding:4px;display:flex;flex-direction:column;gap:3px"><div style="height:11px;background:${a?'#993A00':'#3DAEE9'};border-radius:${rad};font-size:7px;color:#fff;padding:1px 4px">SELECTED</div><div style="height:10px;background:${a?'#191B1D':'#31363B'};border-radius:${rad}"></div></div>`;
+    case 'icons': return `<div style="display:flex;gap:6px">${[0,1,2].map(i=>`<div style="width:18px;height:14px;background:${a?(i===0?'#FF6200':'#25282C'):'#3DAEE9'};border-radius:${a?'0':'3px'};border:1px solid ${a?'#444':'#5ec0f5'}"></div>`).join('')}</div>`;
+    case 'wallpaper': return `<div style="width:100%;height:38px;background:${a?'#121314':'#1e3a5f'};border:${brd};background-image:${a?'linear-gradient(to right,rgba(214,216,210,.08) 1px,transparent 1px),linear-gradient(to bottom,rgba(214,216,210,.08) 1px,transparent 1px)':'none'};background-size:9px 9px"></div>`;
+    case 'lockscreen': return a ? `<div style="width:100%;height:38px;display:grid;grid-template-columns:1fr 1fr;border:1px solid #2F3236"><div style="background:#121314;color:#D6D8D2;font-size:8px;display:flex;align-items:center;justify-content:center">15:18</div><div style="background:#D45800;display:flex;align-items:center;padding:4px;gap:2px"><i style="width:3px;height:8px;background:#D6D8D2"></i><i style="width:3px;height:8px;background:#D6D8D2"></i><i style="width:1.5px;height:8px;background:#FF6200"></i></div></div>` : `<div style="width:100%;height:38px;background:#23303d;border-radius:4px;display:flex;align-items:center;justify-content:center;gap:4px"><i style="width:5px;height:5px;border-radius:50%;background:#fff"></i><i style="width:5px;height:5px;border-radius:50%;background:#fff"></i></div>`;
+    case 'konsole-fastfetch': return `<div style="width:100%;height:38px;background:${a?'#121314':'#232629'};border:${brd};padding:4px;font-size:7px;color:${a?'#FF6200':'#EFF0F1'}">${a?'[KASSADIN] // ARCH':'user@host:~$'}</div>`;
+    case 'plasmoid-topclock': return `<div style="padding:4px 8px;background:${bg};border:${brd};border-radius:${rad};font-size:9px;color:${txt};letter-spacing:${a?'1.5px':'0'}">${a?'2026.12.08  15:30':'3:30 PM'}</div>`;
+    case 'plasmoid-controls': return `<div style="width:100%;height:38px;background:${bg};border:${brd};border-radius:${rad};padding:4px;display:flex;justify-content:space-between;align-items:center"><span style="font-size:7px;color:${txt}">${a?'CTRL // BOOST':'Volume / Net'}</span><span style="padding:1px 5px;background:${acc};color:#121314;font-size:7px;font-weight:700">${a?'MAX':'ON'}</span></div>`;
+    case 'plasmoid-rail': return `<div style="width:100%;height:38px;background:${bg};border:${brd};border-radius:${rad};display:flex;align-items:center;justify-content:center;gap:5px">${[0,1,2].map(i=>`<div style="width:15px;height:24px;background:#16181A;border:1px solid ${i===0?acc:'#2F3236'};border-radius:${rad};position:relative">${i===0?`<span style="position:absolute;left:0;top:2px;bottom:2px;width:2px;background:${acc}"></span>`:''}</div>`).join('')}</div>`;
+    case 'plasmoid-launcher': return `<div style="width:100%;height:38px;background:${bg};border:1px solid ${acc};border-radius:${rad};padding:4px 6px;display:flex;align-items:center;font-size:8px;color:${txt}">${a?'>_ QUERY // APP':'Search...'}</div>`;
+    case 'plasmoid-telemetry':
+    case 'plasmoid-sysstatus': return `<div style="width:100%;height:38px;background:${bg};border:${brd};border-radius:${rad};padding:4px 6px;display:flex;flex-direction:column;justify-content:center;gap:4px"><div style="display:flex;justify-content:space-between;font-size:7px;color:${txt}"><span>${id.includes('tel')?'CPU / GPU':'HEALTH'}</span><span style="color:${acc}">${a?'42%':'OK'}</span></div><div style="display:flex;gap:2px">${Array.from({length:9},(_,i)=>`<i style="flex:1;height:5px;border-radius:${a?'0':'2px'};background:${i<6?acc:'#2A2D31'}"></i>`).join('')}</div></div>`;
+    case 'plasmoid-mediadeck': return `<div style="width:100%;height:38px;background:${bg};border:${brd};border-radius:${rad};padding:4px 6px;display:flex;justify-content:space-between;align-items:center;font-size:8px;color:${txt}"><span>${a?'MEDIA // TRACK':'Now Playing'}</span><span style="color:${acc}">▶</span></div>`;
+    case 'plasmoid-notifications': return `<div style="width:100%;height:38px;background:${bg};border:${brd};border-left:3px solid ${acc};border-radius:${rad};padding:4px 6px;font-size:7px;color:${txt}">${a?'NOTIFY // TOAST':'Notification'}</div>`;
+    case 'plasmoid-stash': return `<div style="width:52px;height:36px;background:${bg};border:1px solid ${acc};border-radius:${rad};display:flex;align-items:center;justify-content:center;font-size:7px;color:${txt}">${a?'STASH_01':'Folder'}</div>`;
+    case 'plasmoid-stamp': return `<div style="width:100%;height:38px;background:#121314;border:${brd};position:relative">${a?'<span style="position:absolute;right:5px;bottom:4px;font-size:7px;color:#FF6200">ARCH // PLASMA 6</span>':'<span style="font-size:7px;color:#555">(empty)</span>'}</div>`;
+    case 'kwin-nudge': return `<div style="width:100%;height:38px;background:#101113;border:1px solid #26292D;padding:3px;display:grid;grid-template-columns:1fr 1fr;gap:3px"><div style="border:1px solid ${acc};border-radius:${rad}"></div><div style="display:grid;grid-template-rows:1fr 1fr;gap:2px"><div style="border:1px solid #3A3D42"></div><div style="border:1px solid #3A3D42"></div></div></div>`;
+    default: return `<div style="font-size:8px;color:${acc}">${a?'256q (5.3ms)':'1024q (21.3ms)'}</div>`;
   }
-  if (id === 'plasmoid-telemetry' || id === 'plasmoid-sysstatus') {
-    return `<div style="width:100%;height:42px;background:${bg};border:${brd};border-radius:${rad};padding:4px 6px;display:flex;flex-direction:column;justify-content:center;gap:4px;color:${txt}"><div style="display:flex;justify-content:space-between;font-size:8px"><span>${id.includes('tel')?'CPU':'SYS'}</span><span style="color:${acc}">${after?'42%':'OK'}</span></div><div style="display:flex;gap:2px">${Array.from({length:10},(_,i)=>`<i style="flex:1;height:5px;border-radius:${after?'0':'2px'};background:${i<6?acc:'#2A2D31'}"></i>`).join('')}</div></div>`;
-  }
-  if (id === 'plasmoid-rail') {
-    return `<div style="width:100%;height:42px;background:${bg};border:${brd};border-radius:${rad};display:flex;align-items:center;justify-content:center;gap:5px">${[0,1,2].map(i=>`<div style="width:16px;height:26px;background:#16181A;border:1px solid ${i===0?acc:'#2F3236'};border-radius:${rad};position:relative">${i===0?`<span style="position:absolute;left:0;top:2px;bottom:2px;width:2px;background:${acc}"></span>`:''}</div>`).join('')}</div>`;
-  }
-  if (id === 'colors' || id === 'gtk') {
-    return `<div style="width:100%;height:42px;background:${bg};border:1px solid ${after?'#FF6200':'#4D5359'};border-radius:${rad};padding:4px;display:flex;flex-direction:column;gap:3px"><div style="height:10px;background:${after?'#1E2023':'#31363B'};border-radius:${rad}"></div><div style="height:11px;background:${after?'#993A00':'#3DAEE9'};border-radius:${rad}"></div></div>`;
-  }
-  if (id === 'wallpaper' || id === 'plasmoid-stamp') {
-    return `<div style="width:100%;height:42px;background:${after?'#121314':'#1e293b'};border:${brd};background-image:${after?'linear-gradient(to right,rgba(214,216,210,.06) 1px,transparent 1px),linear-gradient(to bottom,rgba(214,216,210,.06) 1px,transparent 1px)':'none'};background-size:10px 10px;position:relative">${after?'<span style="position:absolute;right:4px;bottom:3px;font-size:7px;color:#FF6200">ARCH // 6</span>':''}</div>`;
-  }
-  return `<div style="width:100%;height:42px;background:${bg};border:${brd};border-radius:${rad};padding:5px 7px;display:flex;flex-direction:column;justify-content:space-between"><div style="display:flex;justify-content:space-between;align-items:center"><span style="font-size:8px;color:${txt}">${id.replace('plasmoid-','').toUpperCase()}</span><span style="width:6px;height:6px;background:${acc};border-radius:${after?'0':'50%'}"></span></div><div style="height:3px;width:${after?'75%':'50%'};background:${acc};border-radius:${rad}"></div></div>`;
 }
 
 async function load() {
   DATA = await (await fetch('/api/state')).json();
-  document.getElementById('host').textContent = DATA.hw.user + '@' + DATA.hw.host + ' // ' + DATA.hw.kernel;
+  document.getElementById('hwLine').textContent = `${DATA.hw.user}@${DATA.hw.host} • ${DATA.hw.cpu} • ${DATA.hw.gpu} • ${DATA.hw.kernel}`;
   const u = DATA.update || {};
   const ub = document.getElementById('updBadge');
   if (u.status === 'update_available') {
-    ub.innerHTML = `<span style="color:var(--org);font-weight:700;">NEW UPDATE (${u.behind})</span><button class="act" onclick="pullUpdate()" style="padding:3px 10px;font-size:10px;">PULL &amp; RE-APPLY</button>`;
+    ub.innerHTML = `<span style="color:var(--org);font-weight:700;">UPDATE (${u.behind})</span><button class="act" onclick="pullUpdate()" style="padding:3px 9px;font-size:10px;">PULL &amp; RE-APPLY</button>`;
   } else if (u.status === 'up_to_date') {
     ub.innerHTML = `<span style="color:#60B280;">UP TO DATE (${u.local})</span>`;
   }
-  document.getElementById('hw').innerHTML =
-    `<b>CPU:</b> ${DATA.hw.cpu} &nbsp;|&nbsp; <b>GPU:</b> ${DATA.hw.gpu}<br><b>SYSTEM:</b> Plasma=${DATA.hw.has_plasma} | PipeWire=${DATA.hw.has_pw} | Bluetooth=${DATA.hw.has_bt}`;
+  const db = document.getElementById('depsBar');
+  if (DATA.deps && DATA.deps.missing && DATA.deps.missing.length > 0) {
+    db.style.display = 'flex';
+    const names = DATA.deps.missing.map(d => d.name).join(', ');
+    db.innerHTML = `<span><b>OPTIONAL DEPENDENCIES MISSING:</b> ${names}</span>` +
+      (DATA.deps.install_cmd ? `<button onclick="navigator.clipboard?.writeText('${DATA.deps.install_cmd}')" style="border-color:#FF9E2C;color:#FF9E2C;padding:4px 10px;">COPY INSTALL CMD</button>` : '');
+  } else {
+    db.style.display = 'none';
+  }
   SEL = new Set(DATA.modules.filter(m => m.installed).map(m => m.id));
   render();
 }
@@ -533,35 +571,52 @@ function toggle(id) {
 }
 function render() {
   document.getElementById('selCnt').textContent = SEL.size;
-  const g = document.getElementById('grid'); g.innerHTML = '';
-  DATA.modules.filter(m => CAT === 'ALL' || m.cat === CAT).forEach(m => {
-    const on = SEL.has(m.id);
-    const c = document.createElement('div'); c.className = 'card' + (on ? ' sel' : '');
-    c.onclick = () => toggle(m.id);
-    c.innerHTML = `
-      <div class="row">
-        <div style="display:flex;align-items:center;gap:8px;"><span class="chk">${on ? '✓' : ''}</span><span style="color:var(--mut);font-size:10px">${m.cat}</span></div>
-        <span style="font-size:10px;color:${m.installed?'#60B280':'#7A7E78'}">${m.installed?'INSTALLED':'NOT INSTALLED'}</span>
-      </div>
-      <div><b>${m.name}</b></div>
-      <div class="prev">
-        <div class="shot"><div class="slbl"><span>BEFORE</span><span>STOCK</span></div><div class="sbox">${previewHtml(m.id, false)}</div></div>
-        <div class="shot aft"><div class="slbl"><span>AFTER</span><span>KASSADIN</span></div><div class="sbox">${previewHtml(m.id, true)}</div></div>
-      </div>
-      <div class="desc">${m.desc}</div>`;
-    g.appendChild(c);
+  const root = document.getElementById('sections'); root.innerHTML = '';
+  const cats = CAT === 'ALL' ? ['VISUAL', 'WIDGETS', 'SYSTEM'] : [CAT];
+  cats.forEach(cat => {
+    const items = DATA.modules.filter(m => m.cat === cat);
+    if (!items.length) return;
+    const h = document.createElement('div'); h.className = 'sec-head'; h.textContent = CAT_LABELS[cat];
+    root.appendChild(h);
+    const g = document.createElement('div'); g.className = 'grid';
+    items.forEach(m => {
+      const on = SEL.has(m.id);
+      const c = document.createElement('div'); c.className = 'card' + (on ? ' sel' : '');
+      c.onclick = () => toggle(m.id);
+      c.innerHTML = `
+        <div class="row">
+          <div style="display:flex;align-items:center;gap:8px;"><span class="chk">${on ? '✓' : ''}</span><b>${m.name}</b></div>
+          <span style="font-size:10px;color:${m.installed?'#60B280':'#7A7E78'}">${m.installed?'INSTALLED':'NOT INSTALLED'}</span>
+        </div>
+        <div class="prev">
+          <div class="shot"><div class="slbl"><span>BEFORE</span><span>STOCK</span></div><div class="sbox">${previewHtml(m.id, false)}</div></div>
+          <div class="shot aft"><div class="slbl"><span>AFTER</span><span>KASSADIN</span></div><div class="sbox">${previewHtml(m.id, true)}</div></div>
+        </div>
+        <div class="desc">${m.desc}</div>`;
+      g.appendChild(c);
+    });
+    root.appendChild(g);
   });
 }
+function startProgress(label) {
+  document.getElementById('progModal').classList.add('open');
+  document.getElementById('progTitle').textContent = label;
+  document.getElementById('progPct').textContent = '35%';
+  document.getElementById('progBar').style.width = '35%';
+  document.getElementById('resList').innerHTML = '';
+  document.getElementById('diagBox').style.display = 'none';
+  document.getElementById('modalClose').style.display = 'none';
+}
+function closeModal() { document.getElementById('progModal').classList.remove('open'); }
+function copyDiag() { navigator.clipboard?.writeText(document.getElementById('diagPre').textContent).catch(() => {}); }
 function showReport(res) {
-  const wrap = document.getElementById('progWrap');
-  wrap.style.display = 'block';
   document.getElementById('progBar').style.width = '100%';
   document.getElementById('progPct').textContent = '100%';
+  document.getElementById('modalClose').style.display = 'inline-block';
   const rs = res.results || [];
-  const okCnt = rs.filter(x => x.ok).length;
-  const failCnt = rs.length - okCnt;
+  const okCnt = rs.filter(x => x.ok).length, failCnt = rs.length - okCnt;
   document.getElementById('progTitle').textContent =
-    failCnt === 0 ? `COMPLETE // ${okCnt} SUCCEEDED // 0 FAILED` : `COMPLETE WITH ERRORS // ${okCnt} OK // ${failCnt} FAILED`;
+    failCnt === 0 ? `COMPLETE // ${okCnt} SUCCEEDED // 0 FAILED` : `COMPLETE // ${okCnt} OK // ${failCnt} FAILED`;
   document.getElementById('resList').innerHTML = rs.map(x =>
     `<div style="padding:4px 8px;border:1px solid ${x.ok?'#26382E':'#D14343'};background:#121314;display:flex;justify-content:space-between;"><span>${x.id}</span><span style="color:${x.ok?'#60B280':'#D14343'};font-weight:700;">${x.status}</span></div>`
   ).join('');
@@ -573,18 +628,6 @@ function showReport(res) {
     db.style.display = 'none';
   }
 }
-function copyDiag() {
-  navigator.clipboard?.writeText(document.getElementById('diagPre').textContent).catch(() => {});
-}
-function startProgress(label) {
-  const wrap = document.getElementById('progWrap');
-  wrap.style.display = 'block';
-  document.getElementById('progTitle').textContent = label;
-  document.getElementById('progPct').textContent = '35%';
-  document.getElementById('progBar').style.width = '35%';
-  document.getElementById('resList').innerHTML = '';
-  document.getElementById('diagBox').style.display = 'none';
-}
 async function applyNow() {
   startProgress('APPLYING MODULES & RESTARTING PLASMA...');
   const res = await (await fetch('/api/apply', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({selected:[...SEL]})})).json();
@@ -594,7 +637,7 @@ async function applyNow() {
 async function pullUpdate() {
   startProgress('PULLING FROM GITHUB & RE-APPLYING...');
   const res = await (await fetch('/api/update', {method:'POST'})).json();
-  showReport({ok: res.ok, results: (res.applied||[]).map(s => ({id:s, ok:!s.startsWith('FAILED'), status:s.split(':')[0]})), diagnostics: res.ok ? '' : res.msg});
+  showReport({ok: res.ok, results: res.applied || [], diagnostics: res.diagnostics || (res.ok ? '' : res.msg)});
   load();
 }
 async function restoreAll() {
@@ -614,7 +657,7 @@ def serve_web(port):
         def do_GET(self):
             if self.path == "/api/state":
                 mods = [{**m, "installed": is_installed(m["id"])} for m in MODULES]
-                body = json.dumps({"hw": probe_system(), "modules": mods, "update": check_git_update()}).encode()
+                body = json.dumps({"hw": probe_system(), "modules": mods, "update": check_git_update(), "deps": check_deps()}).encode()
                 self.send_response(200)
                 self.send_header("Content-Type", "application/json")
                 self.end_headers()
@@ -669,7 +712,7 @@ def main():
 
     if args.probe:
         mods = [{**m, "installed": is_installed(m["id"])} for m in MODULES]
-        print(json.dumps({"hw": probe_system(), "modules": mods, "update": check_git_update()}, indent=2))
+        print(json.dumps({"hw": probe_system(), "modules": mods, "update": check_git_update(), "deps": check_deps()}, indent=2))
     elif args.check_update:
         print(json.dumps(check_git_update(), indent=2))
     elif args.self_update:

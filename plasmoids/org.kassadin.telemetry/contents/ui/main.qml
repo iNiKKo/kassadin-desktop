@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Layouts
+import QtCore
 import org.kde.plasma.plasmoid
 import org.kde.plasma.core as PlasmaCore
 import org.kde.plasma.plasma5support as P5
@@ -22,6 +23,10 @@ PlasmoidItem {
     property string usbLabel: ""
     property real usbPct: 0
     property bool usbMounted: false
+    property real fbCpuTemp: 0
+    property real fbGpuPct: 0
+    property real fbGpuTemp: 0
+    readonly property string sensorsScript: StandardPaths.writableLocation(StandardPaths.GenericDataLocation).toString().replace("file://", "") + "/kassadin/scripts/kassadin-sensors.py"
 
     function moveMetric(key, dir) {
         var arr = root.orderList.slice()
@@ -65,6 +70,16 @@ PlasmoidItem {
         onNewData: function(src, data) {
             var out = (data["stdout"] || "").trim()
             if (out.length === 0 && data["exit code"] === undefined) return
+            if (src.indexOf("kassadin-sensors.py") !== -1) {
+                try {
+                    var s = JSON.parse(out || "{}")
+                    root.fbCpuTemp = Number(s.cpu_temp) || 0
+                    root.fbGpuPct = Number(s.gpu_pct) || 0
+                    root.fbGpuTemp = Number(s.gpu_temp) || 0
+                } catch (e) {}
+                disconnectSource(src)
+                return
+            }
             try {
                 var parsed = JSON.parse(out || "{}")
                 var devs = parsed.blockdevices || []
@@ -95,7 +110,10 @@ PlasmoidItem {
         running: true
         repeat: true
         triggeredOnStart: true
-        onTriggered: usbExec.connectSource("lsblk -J -o NAME,LABEL,RM,MOUNTPOINT,FSUSE%")
+        onTriggered: {
+            usbExec.connectSource("lsblk -J -o NAME,LABEL,RM,MOUNTPOINT,FSUSE%")
+            usbExec.connectSource("python3 \"" + root.sensorsScript + "\"")
+        }
     }
 
     Rectangle {
@@ -223,9 +241,9 @@ PlasmoidItem {
                     property real pct: {
                         if (key === "cpu") return Math.min(100, Math.max(0, Number(cpuSensor.value) || 0))
                         if (key === "mem") return Math.min(100, Math.max(0, Number(memSensor.value) || 0))
-                        if (key === "gpu") return Math.min(100, Math.max(0, Number(gpuSensor.value) || 0))
-                        if (key === "gputemp") return Math.min(100, Math.max(0, Number(gpuTempSensor.value) || 0))
-                        if (key === "temp") return Math.min(100, Math.max(0, Number(tempSensor.value) || 0))
+                        if (key === "gpu") return Math.min(100, Math.max(0, (Number(gpuSensor.value) > 0 ? Number(gpuSensor.value) : root.fbGpuPct)))
+                        if (key === "gputemp") return Math.min(100, Math.max(0, (Number(gpuTempSensor.value) > 0 ? Number(gpuTempSensor.value) : root.fbGpuTemp)))
+                        if (key === "temp") return Math.min(100, Math.max(0, (Number(tempSensor.value) > 0 ? Number(tempSensor.value) : root.fbCpuTemp)))
                         if (key === "disk") return Math.min(100, Math.max(0, Number(diskSensor.value) || 0))
                         if (key === "usb") return Math.min(100, Math.max(0, root.usbPct))
                         return 0
