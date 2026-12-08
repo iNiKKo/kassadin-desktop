@@ -30,12 +30,6 @@ PlasmoidItem {
                     disconnectSource(src)
                     return
                 }
-            } else if (src.indexOf("DETECT_LAUNCHERS") !== -1) {
-                var arr = out.split("\n").filter(function(x) { return x.trim().length > 0 })
-                if (arr.length > 0) tasksModel.launcherList = arr
-                disconnectSource(src)
-                return
-            }
                 try {
                     var parsed = JSON.parse(out)
                     root._lastTrayJson = out
@@ -45,6 +39,9 @@ PlasmoidItem {
                     }
                     railCol.updateHasBg()
                 } catch (e) {}
+            } else if (src.indexOf("DETECT_LAUNCHERS") !== -1) {
+                var arr = out.split("\n").filter(function(x) { return x.trim().length > 0 })
+                if (arr.length > 0) tasksModel.launcherList = arr
             } else if (src.indexOf("kassadin-tray.py") !== -1 && src.indexOf(" kill") !== -1) {
                 root._lastTrayJson = ""
                 refreshTray()

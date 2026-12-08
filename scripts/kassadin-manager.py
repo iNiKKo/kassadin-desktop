@@ -145,97 +145,126 @@ def apply_modules(selected_ids):
     ensure_link(REPO_DIR, os.path.join(DATA_DIR, "kassadin"))
     sel = set(selected_ids)
     log = []
+    results = []
+    diag_lines = []
 
     for m in MODULES:
         mid = m["id"]
         en = mid in sel
-        if mid == "colors":
-            dst = os.path.join(DATA_DIR, "color-schemes/KassadinQuiet.colors")
-            dt_dst = os.path.join(DATA_DIR, "plasma/desktoptheme/kassadin")
-            if en:
-                os.makedirs(os.path.dirname(dst), exist_ok=True)
-                shutil.copy2(os.path.join(REPO_DIR, "color-schemes/KassadinQuiet.colors"), dst)
-                ensure_link(os.path.join(REPO_DIR, "desktoptheme/kassadin"), dt_dst)
-                run(["plasma-apply-colorscheme", "KassadinQuiet"])
-                if shutil.which("kwriteconfig6"):
-                    run(["kwriteconfig6", "--file", os.path.join(CFG_DIR, "plasmarc"), "--group", "Theme", "--key", "name", "kassadin"])
-            else:
-                remove_path(dst)
-                remove_path(dt_dst)
-        elif mid == "fonts":
-            dst = os.path.join(DATA_DIR, "fonts/kassadin")
-            if en:
-                ensure_link(os.path.join(REPO_DIR, "fonts"), dst)
-                run(["fc-cache", "-f"])
-            else:
-                remove_path(dst)
-        elif mid == "gtk":
-            for g in ("gtk-3.0/gtk.css", "gtk-4.0/gtk.css"):
-                dst = os.path.join(CFG_DIR, g)
-                src = os.path.join(REPO_DIR, "color-schemes", g.replace("/", "-"))
-                if en and os.path.exists(src):
+        ok = True
+        detail = ""
+        try:
+            if mid == "colors":
+                dst = os.path.join(DATA_DIR, "color-schemes/KassadinQuiet.colors")
+                dt_dst = os.path.join(DATA_DIR, "plasma/desktoptheme/kassadin")
+                if en:
                     os.makedirs(os.path.dirname(dst), exist_ok=True)
-                    shutil.copy2(src, dst)
-                elif not en:
+                    shutil.copy2(os.path.join(REPO_DIR, "color-schemes/KassadinQuiet.colors"), dst)
+                    ensure_link(os.path.join(REPO_DIR, "desktoptheme/kassadin"), dt_dst)
+                    r = run(["plasma-apply-colorscheme", "KassadinQuiet"])
+                    if r.returncode != 0 and r.stderr.strip():
+                        detail = r.stderr.strip()
+                    if shutil.which("kwriteconfig6"):
+                        run(["kwriteconfig6", "--file", os.path.join(CFG_DIR, "plasmarc"), "--group", "Theme", "--key", "name", "kassadin"])
+                else:
                     remove_path(dst)
-        elif mid == "icons":
-            dst = os.path.join(DATA_DIR, "icons/kassadin")
-            ensure_link(os.path.join(REPO_DIR, "icons-theme/kassadin"), dst) if en else remove_path(dst)
-        elif mid == "wallpaper":
-            if en:
-                run(["plasma-apply-wallpaperimage", os.path.join(REPO_DIR, "wallpaper/kassadin-obsidian-1440p.svg")])
-        elif mid == "lockscreen":
-            loc_shell = os.path.join(DATA_DIR, "plasma/shells/org.kde.plasma.desktop")
-            sys_shell = "/usr/share/plasma/shells/org.kde.plasma.desktop"
-            src = os.path.join(REPO_DIR, "lockscreen/LockScreen.qml")
-            if en and os.path.exists(src) and os.path.isdir(sys_shell):
-                os.makedirs(os.path.join(loc_shell, "contents/lockscreen"), exist_ok=True)
-                shutil.copy2(os.path.join(sys_shell, "metadata.json"), os.path.join(loc_shell, "metadata.json"))
-                for item in os.listdir(os.path.join(sys_shell, "contents")):
-                    if item == "lockscreen":
-                        continue
-                    dst_item = os.path.join(loc_shell, "contents", item)
-                    if not os.path.exists(dst_item):
-                        os.symlink(os.path.join(sys_shell, "contents", item), dst_item)
-                for item in os.listdir(os.path.join(sys_shell, "contents/lockscreen")):
-                    if item == "LockScreen.qml":
-                        continue
-                    dst_item = os.path.join(loc_shell, "contents/lockscreen", item)
-                    if not os.path.exists(dst_item):
-                        os.symlink(os.path.join(sys_shell, "contents/lockscreen", item), dst_item)
-                shutil.copy2(src, os.path.join(loc_shell, "contents/lockscreen/LockScreen.qml"))
-            elif not en:
-                remove_path(loc_shell)
-        elif mid.startswith("plasmoid-"):
-            name = "org.kassadin." + mid.split("-", 1)[1]
-            dst = os.path.join(DATA_DIR, "plasma/plasmoids", name)
-            ensure_link(os.path.join(REPO_DIR, "plasmoids", name), dst) if en else remove_path(dst)
-        elif mid == "kwin-nudge":
-            dst = os.path.join(DATA_DIR, "kwin/scripts/kassadin-smart-nudge")
-            ensure_link(os.path.join(REPO_DIR, "kwin-scripts/kassadin-smart-nudge"), dst) if en else remove_path(dst)
-            if shutil.which("kwriteconfig6"):
-                run(["kwriteconfig6", "--file", os.path.join(CFG_DIR, "kwinrc"), "--group", "Plugins", "--key", "kassadin-smart-nudgeEnabled", "true" if en else "false"])
-            if shutil.which("qdbus6"):
-                run(["qdbus6", "org.kde.KWin", "/KWin", "reconfigure"])
-        elif mid == "konsole-fastfetch":
-            dst = os.path.join(CFG_DIR, "fastfetch/config.jsonc")
-            if en:
-                os.makedirs(os.path.dirname(dst), exist_ok=True)
-                shutil.copy2(os.path.join(REPO_DIR, "fastfetch/config.jsonc"), dst)
-            else:
-                remove_path(dst)
-        elif mid == "pipewire-lowlat":
-            p1 = os.path.join(CFG_DIR, "pipewire/pipewire.conf.d/99-kassadin-lowlatency.conf")
-            p2 = os.path.join(CFG_DIR, "wireplumber/wireplumber.conf.d/50-bluez-no-hfp.conf")
-            if en:
-                os.makedirs(os.path.dirname(p1), exist_ok=True)
-                open(p1, "w").write("context.properties = {\n    default.clock.quantum = 256\n    default.clock.min-quantum = 64\n    default.clock.max-quantum = 1024\n}\n")
-                os.makedirs(os.path.dirname(p2), exist_ok=True)
-                open(p2, "w").write("wireplumber.settings = {\n  bluetooth.autoswitch-to-headset-profile = false\n}\n")
-            else:
-                remove_path(p1)
-                remove_path(p2)
-        log.append(f"{'APPLIED' if en else 'REMOVED'}: {mid}")
+                    remove_path(dt_dst)
+            elif mid == "fonts":
+                dst = os.path.join(DATA_DIR, "fonts/kassadin")
+                if en:
+                    ensure_link(os.path.join(REPO_DIR, "fonts"), dst)
+                    run(["fc-cache", "-f"])
+                else:
+                    remove_path(dst)
+            elif mid == "gtk":
+                for g in ("gtk-3.0/gtk.css", "gtk-4.0/gtk.css"):
+                    dst = os.path.join(CFG_DIR, g)
+                    src = os.path.join(REPO_DIR, "color-schemes", g.replace("/", "-"))
+                    if en and os.path.exists(src):
+                        os.makedirs(os.path.dirname(dst), exist_ok=True)
+                        shutil.copy2(src, dst)
+                    elif not en:
+                        remove_path(dst)
+            elif mid == "icons":
+                dst = os.path.join(DATA_DIR, "icons/kassadin")
+                ensure_link(os.path.join(REPO_DIR, "icons-theme/kassadin"), dst) if en else remove_path(dst)
+            elif mid == "wallpaper":
+                if en:
+                    r = run(["plasma-apply-wallpaperimage", os.path.join(REPO_DIR, "wallpaper/kassadin-obsidian-1440p.svg")])
+                    if r.returncode != 0:
+                        ok = False
+                        detail = r.stderr.strip() or r.stdout.strip()
+            elif mid == "lockscreen":
+                loc_shell = os.path.join(DATA_DIR, "plasma/shells/org.kde.plasma.desktop")
+                sys_shell = "/usr/share/plasma/shells/org.kde.plasma.desktop"
+                src = os.path.join(REPO_DIR, "lockscreen/LockScreen.qml")
+                if en and os.path.exists(src) and os.path.isdir(sys_shell):
+                    os.makedirs(os.path.join(loc_shell, "contents/lockscreen"), exist_ok=True)
+                    shutil.copy2(os.path.join(sys_shell, "metadata.json"), os.path.join(loc_shell, "metadata.json"))
+                    for item in os.listdir(os.path.join(sys_shell, "contents")):
+                        if item == "lockscreen":
+                            continue
+                        dst_item = os.path.join(loc_shell, "contents", item)
+                        if not os.path.exists(dst_item):
+                            os.symlink(os.path.join(sys_shell, "contents", item), dst_item)
+                    for item in os.listdir(os.path.join(sys_shell, "contents/lockscreen")):
+                        if item == "LockScreen.qml":
+                            continue
+                        dst_item = os.path.join(loc_shell, "contents/lockscreen", item)
+                        if not os.path.exists(dst_item):
+                            os.symlink(os.path.join(sys_shell, "contents/lockscreen", item), dst_item)
+                    shutil.copy2(src, os.path.join(loc_shell, "contents/lockscreen/LockScreen.qml"))
+                elif not en:
+                    remove_path(loc_shell)
+            elif mid.startswith("plasmoid-"):
+                name = "org.kassadin." + mid.split("-", 1)[1]
+                src_dir = os.path.join(REPO_DIR, "plasmoids", name)
+                dst = os.path.join(DATA_DIR, "plasma/plasmoids", name)
+                if en:
+                    ensure_link(src_dir, dst)
+                    qml = os.path.join(src_dir, "contents/ui/main.qml")
+                    if shutil.which("qmllint-qt6") and os.path.exists(qml):
+                        lr = run(["qmllint-qt6", qml])
+                        errs = [l for l in (lr.stdout + "\n" + lr.stderr).splitlines() if "error" in l.lower() or "expected" in l.lower()]
+                        if errs:
+                            ok = False
+                            detail = "\n".join(errs[:5])
+                else:
+                    remove_path(dst)
+            elif mid == "kwin-nudge":
+                dst = os.path.join(DATA_DIR, "kwin/scripts/kassadin-smart-nudge")
+                ensure_link(os.path.join(REPO_DIR, "kwin-scripts/kassadin-smart-nudge"), dst) if en else remove_path(dst)
+                if shutil.which("kwriteconfig6"):
+                    run(["kwriteconfig6", "--file", os.path.join(CFG_DIR, "kwinrc"), "--group", "Plugins", "--key", "kassadin-smart-nudgeEnabled", "true" if en else "false"])
+                if shutil.which("qdbus6"):
+                    run(["qdbus6", "org.kde.KWin", "/KWin", "reconfigure"])
+            elif mid == "konsole-fastfetch":
+                dst = os.path.join(CFG_DIR, "fastfetch/config.jsonc")
+                if en:
+                    os.makedirs(os.path.dirname(dst), exist_ok=True)
+                    shutil.copy2(os.path.join(REPO_DIR, "fastfetch/config.jsonc"), dst)
+                else:
+                    remove_path(dst)
+            elif mid == "pipewire-lowlat":
+                p1 = os.path.join(CFG_DIR, "pipewire/pipewire.conf.d/99-kassadin-lowlatency.conf")
+                p2 = os.path.join(CFG_DIR, "wireplumber/wireplumber.conf.d/50-bluez-no-hfp.conf")
+                if en:
+                    os.makedirs(os.path.dirname(p1), exist_ok=True)
+                    open(p1, "w").write("context.properties = {\n    default.clock.quantum = 256\n    default.clock.min-quantum = 64\n    default.clock.max-quantum = 1024\n}\n")
+                    os.makedirs(os.path.dirname(p2), exist_ok=True)
+                    open(p2, "w").write("wireplumber.settings = {\n  bluetooth.autoswitch-to-headset-profile = false\n}\n")
+                else:
+                    remove_path(p1)
+                    remove_path(p2)
+        except Exception as exc:
+            ok = False
+            detail = str(exc)
+
+        status_str = ("APPLIED" if en else "REMOVED") if ok else "FAILED"
+        log.append(f"{status_str}: {mid}" + (f" ({detail})" if detail else ""))
+        results.append({"id": mid, "name": m["name"], "ok": ok, "status": status_str, "detail": detail})
+        if not ok:
+            diag_lines.append(f"[{mid}] {detail}")
 
     # Apply Plasma panels & desktop widgets layout dynamically for any resolution
     if shutil.which("plasmashell") and shutil.which("qdbus6"):
@@ -313,7 +342,7 @@ if (d) {{
     var pos = {{
         "org.kassadin.telemetry": [Math.max(64, g.width - 420), 64, 352, 240],
         "org.kassadin.sysstatus": [Math.max(64, g.width - 420), 320, 352, 420],
-        "org.kassadin.stamp":     [Math.max(64, g.width - 448), Math.max(80, g.height - 110), 380, 56],
+        "org.kassadin.stamp":     [Math.max(64, g.width - 468), Math.max(80, g.height - 110), 380, 56],
         "org.kassadin.stash":     [72, 48, 112, 80]
     }};
     for (var k = 0; k < wantDesk.length; k++) {{
@@ -326,9 +355,22 @@ if (d) {{
 }}
 """
             r = run(["qdbus6", "org.kde.plasmashell", "/PlasmaShell", "org.kde.PlasmaShell.evaluateScript", js], timeout=15)
-            log.append("PLASMA LAYOUT: " + ("APPLIED" if r.returncode == 0 else r.stderr.strip()))
+            layout_ok = (r.returncode == 0)
+            log.append("PLASMA LAYOUT: " + ("APPLIED" if layout_ok else r.stderr.strip()))
+            if not layout_ok:
+                diag_lines.append("[plasma-layout] " + r.stderr.strip())
+        if shutil.which("journalctl"):
+            jr = run(["journalctl", "--user", "-u", "plasma-plasmashell.service", "--since", "15 seconds ago", "--no-pager"])
+            j_errs = [l for l in jr.stdout.splitlines() if "error when loading applet" in l.lower() or "unexpected token" in l.lower() or "invalid corona" in l.lower()]
+            if j_errs:
+                diag_lines.extend(j_errs[:10])
 
-    return {"ok": True, "log": log}
+    all_ok = all(x["ok"] for x in results) and len(diag_lines) == 0
+    diag_report = ""
+    if diag_lines:
+        hw = probe_system()
+        diag_report = f"HOST: {hw['user']}@{hw['host']} | KERNEL: {hw['kernel']} | GPU: {hw['gpu']}\n" + "\n".join(diag_lines)
+    return {"ok": all_ok, "log": log, "results": results, "diagnostics": diag_report}
 
 
 def restore_defaults():
@@ -418,7 +460,23 @@ HTML_PAGE = """<!doctype html>
   </div>
 </div>
 <div class="grid" id="grid"></div>
-<pre id="out"></pre>
+<div id="progWrap" style="display:none;margin-top:18px;background:#191B1D;border:1px solid var(--brd);padding:14px;">
+  <div style="display:flex;justify-content:space-between;font-size:11px;margin-bottom:8px;">
+    <span id="progTitle">APPLYING MODULES...</span>
+    <span id="progPct" style="color:var(--org);font-weight:700;">0%</span>
+  </div>
+  <div style="width:100%;height:8px;background:#101113;border:1px solid var(--brd);">
+    <div id="progBar" style="width:0%;height:100%;background:var(--org);transition:width 220ms;"></div>
+  </div>
+  <div id="resList" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:6px;margin-top:12px;font-size:11px;"></div>
+  <div id="diagBox" style="display:none;margin-top:12px;background:#101113;border:1px solid #D14343;padding:10px;">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+      <span style="color:#D14343;font-weight:700;font-size:11px;">FAILURE DIAGNOSTIC REPORT (PASTE TO FIX)</span>
+      <button onclick="copyDiag()" style="padding:3px 10px;font-size:10px;border-color:#D14343;color:#D14343;">COPY REPORT</button>
+    </div>
+    <pre id="diagPre" style="margin:0;white-space:pre-wrap;font-size:11px;color:#E2B4B4;"></pre>
+  </div>
+</div>
 <script>
 let DATA = null, SEL = new Set(), CAT = 'ALL';
 
@@ -494,21 +552,57 @@ function render() {
     g.appendChild(c);
   });
 }
+function showReport(res) {
+  const wrap = document.getElementById('progWrap');
+  wrap.style.display = 'block';
+  document.getElementById('progBar').style.width = '100%';
+  document.getElementById('progPct').textContent = '100%';
+  const rs = res.results || [];
+  const okCnt = rs.filter(x => x.ok).length;
+  const failCnt = rs.length - okCnt;
+  document.getElementById('progTitle').textContent =
+    failCnt === 0 ? `COMPLETE // ${okCnt} SUCCEEDED // 0 FAILED` : `COMPLETE WITH ERRORS // ${okCnt} OK // ${failCnt} FAILED`;
+  document.getElementById('resList').innerHTML = rs.map(x =>
+    `<div style="padding:4px 8px;border:1px solid ${x.ok?'#26382E':'#D14343'};background:#121314;display:flex;justify-content:space-between;"><span>${x.id}</span><span style="color:${x.ok?'#60B280':'#D14343'};font-weight:700;">${x.status}</span></div>`
+  ).join('');
+  const db = document.getElementById('diagBox');
+  if (res.diagnostics && res.diagnostics.trim()) {
+    db.style.display = 'block';
+    document.getElementById('diagPre').textContent = res.diagnostics;
+  } else {
+    db.style.display = 'none';
+  }
+}
+function copyDiag() {
+  navigator.clipboard?.writeText(document.getElementById('diagPre').textContent).catch(() => {});
+}
+function startProgress(label) {
+  const wrap = document.getElementById('progWrap');
+  wrap.style.display = 'block';
+  document.getElementById('progTitle').textContent = label;
+  document.getElementById('progPct').textContent = '35%';
+  document.getElementById('progBar').style.width = '35%';
+  document.getElementById('resList').innerHTML = '';
+  document.getElementById('diagBox').style.display = 'none';
+}
 async function applyNow() {
+  startProgress('APPLYING MODULES & RESTARTING PLASMA...');
   const res = await (await fetch('/api/apply', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({selected:[...SEL]})})).json();
-  const o = document.getElementById('out'); o.style.display = 'block'; o.textContent = res.log.join('\\n');
+  showReport(res);
   load();
 }
 async function pullUpdate() {
+  startProgress('PULLING FROM GITHUB & RE-APPLYING...');
   const res = await (await fetch('/api/update', {method:'POST'})).json();
-  const o = document.getElementById('out'); o.style.display = 'block'; o.textContent = res.msg + (res.applied ? '\\n' + res.applied.join('\\n') : '');
+  showReport({ok: res.ok, results: (res.applied||[]).map(s => ({id:s, ok:!s.startsWith('FAILED'), status:s.split(':')[0]})), diagnostics: res.ok ? '' : res.msg});
   load();
 }
 async function restoreAll() {
   if (!confirm('Remove all KASSADIN modules and restore stock Plasma defaults?')) return;
+  startProgress('RESTORING STOCK PLASMA DEFAULTS...');
   const res = await (await fetch('/api/restore', {method:'POST'})).json();
   SEL.clear();
-  const o = document.getElementById('out'); o.style.display = 'block'; o.textContent = res.msg + '\\n' + res.log.join('\\n');
+  showReport({ok: res.ok, results: (res.log||[]).map(s => ({id:s, ok:!s.startsWith('FAILED'), status:s.split(':')[0]})), diagnostics: ''});
   load();
 }
 load();
