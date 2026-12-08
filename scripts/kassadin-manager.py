@@ -176,12 +176,17 @@ def apply_modules(selected_ids):
         en = mid in sel
         if mid == "colors":
             dst = os.path.join(DATA_DIR, "color-schemes/KassadinQuiet.colors")
+            dt_dst = os.path.join(DATA_DIR, "plasma/desktoptheme/kassadin")
             if en:
                 os.makedirs(os.path.dirname(dst), exist_ok=True)
                 shutil.copy2(os.path.join(REPO_DIR, "color-schemes/KassadinQuiet.colors"), dst)
+                ensure_link(os.path.join(REPO_DIR, "desktoptheme/kassadin"), dt_dst)
                 run(["plasma-apply-colorscheme", "KassadinQuiet"])
+                if shutil.which("kwriteconfig6"):
+                    run(["kwriteconfig6", "--file", os.path.join(CFG_DIR, "plasmarc"), "--group", "Theme", "--key", "name", "kassadin"])
             else:
                 remove_path(dst)
+                remove_path(dt_dst)
         elif mid == "fonts":
             dst = os.path.join(DATA_DIR, "fonts/kassadin")
             if en:
@@ -209,6 +214,10 @@ def apply_modules(selected_ids):
         elif mid == "kwin-nudge":
             dst = os.path.join(DATA_DIR, "kwin/scripts/kassadin-smart-nudge")
             ensure_link(os.path.join(REPO_DIR, "kwin-scripts/kassadin-smart-nudge"), dst) if en else remove_path(dst)
+            if shutil.which("kwriteconfig6"):
+                run(["kwriteconfig6", "--file", os.path.join(CFG_DIR, "kwinrc"), "--group", "Plugins", "--key", "kassadin-smart-nudgeEnabled", "true" if en else "false"])
+            if shutil.which("qdbus6"):
+                run(["qdbus6", "org.kde.KWin", "/KWin", "reconfigure"])
         elif mid == "konsole-fastfetch":
             dst = os.path.join(CFG_DIR, "fastfetch/config.jsonc")
             if en:
@@ -228,6 +237,85 @@ def apply_modules(selected_ids):
                 remove_path(p1)
                 remove_path(p2)
         log.append(f"{'ENABLED' if en else 'DISABLED'}: {mid}")
+
+    # Apply Plasma panels & desktop widgets layout dynamically for any resolution
+    if shutil.which("plasmashell") and shutil.which("qdbus6"):
+        if shutil.which("kbuildsycoca6"):
+            run(["kbuildsycoca6"])
+        if shutil.which("systemctl"):
+            run(["systemctl", "--user", "restart", "plasma-plasmashell.service"], timeout=12)
+            import time
+            time.sleep(3)
+        want_left = [p for m, p in [("plasmoid-rail", "org.kassadin.rail"), ("plasmoid-launcher", "org.kassadin.launcher")] if m in sel]
+        want_top = [p for m, p in [
+            ("plasmoid-controls", "org.kassadin.controls"),
+            ("plasmoid-topclock", "org.kassadin.topclock"),
+            ("plasmoid-notifications", "org.kassadin.notifications"),
+            ("plasmoid-mediadeck", "org.kassadin.mediadeck"),
+        ] if m in sel]
+        want_desk = [p for m, p in [
+            ("plasmoid-telemetry", "org.kassadin.telemetry"),
+            ("plasmoid-sysstatus", "org.kassadin.sysstatus"),
+            ("plasmoid-stamp", "org.kassadin.stamp"),
+            ("plasmoid-stash", "org.kassadin.stash"),
+        ] if m in sel]
+        if want_left or want_top or want_desk:
+            js = f"""
+var wantLeft = {json.dumps(want_left)};
+var wantTop = {json.dumps(want_top)};
+var wantDesk = {json.dumps(want_desk)};
+var existing = panels();
+var hasKassadinPanel = false;
+for (var i = 0; i < existing.length; i++) {{
+    var ws = existing[i].widgets();
+    for (var j = 0; j < ws.length; j++) {{
+        if (ws[j].type.indexOf("org.kassadin.") === 0) hasKassadinPanel = true;
+    }}
+}}
+if (!hasKassadinPanel && (wantLeft.length > 0 || wantTop.length > 0)) {{
+    for (var i = existing.length - 1; i >= 0; i--) {{
+        existing[i].remove();
+    }}
+    if (wantLeft.length > 0) {{
+        var lp = new Panel;
+        lp.location = "left";
+        lp.height = 48;
+        lp.addWidget("org.kde.plasma.panelspacer");
+        for (var k = 0; k < wantLeft.length; k++) lp.addWidget(wantLeft[k]);
+    }}
+    if (wantTop.length > 0) {{
+        var tp = new Panel;
+        tp.location = "top";
+        tp.height = 36;
+        for (var k = 0; k < wantTop.length; k++) {{
+            if (wantTop[k] === "org.kassadin.topclock") tp.addWidget("org.kde.plasma.panelspacer");
+            tp.addWidget(wantTop[k]);
+        }}
+    }}
+}}
+var d = desktops()[0];
+if (d) {{
+    var g = screenGeometry(0);
+    var dws = d.widgets();
+    var present = {{}};
+    for (var i = 0; i < dws.length; i++) present[dws[i].type] = true;
+    var pos = {{
+        "org.kassadin.telemetry": [Math.max(40, g.width - 420), 64, 352, 240],
+        "org.kassadin.sysstatus": [Math.max(40, g.width - 420), 320, 352, 420],
+        "org.kassadin.stamp":     [Math.max(40, g.width - 440), Math.max(80, g.height - 110), 380, 56],
+        "org.kassadin.stash":     [72, 48, 112, 80]
+    }};
+    for (var k = 0; k < wantDesk.length; k++) {{
+        var t = wantDesk[k];
+        if (!present[t]) {{
+            var p = pos[t];
+            d.addWidget(t, p[0], p[1], p[2], p[3]);
+        }}
+    }}
+}}
+"""
+            r = run(["qdbus6", "org.kde.plasmashell", "/PlasmaShell", "org.kde.PlasmaShell.evaluateScript", js], timeout=15)
+            log.append("PLASMA LAYOUT: " + ("APPLIED" if r.returncode == 0 else r.stderr.strip()))
 
     return {"ok": True, "log": log}
 

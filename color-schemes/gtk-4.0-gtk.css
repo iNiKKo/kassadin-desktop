@@ -1,0 +1,57 @@
+@import 'colors.css';
+
+/* KASSADIN Graphic Realism — GTK4 overrides (0px corners, hairline borders, #FF6200 focus) */
+*,
+window,
+dialog,
+headerbar,
+popover,
+popover > contents,
+button,
+entry,
+spinbutton,
+dropdown,
+tab,
+listview,
+row,
+scrollbar,
+scrollbar slider,
+progressbar,
+progressbar progress,
+scale trough,
+switch,
+switch slider {
+  border-radius: 0px;
+}
+
+window,
+dialog,
+.background {
+  background-color: #121314;
+  color: #D6D8D2;
+}
+
+headerbar,
+popover > contents {
+  background-color: #191B1D;
+  border-color: #2F3236;
+}
+
+button,
+entry {
+  background-color: #191B1D;
+  border: 1px solid #2F3236;
+  color: #D6D8D2;
+}
+
+button:hover,
+entry:focus-within {
+  border-color: #FF6200;
+}
+
+row:selected,
+listview > row:selected {
+  background-color: #993A00;
+  color: #FFFFFF;
+  border-left: 2px solid #FF6200;
+}
