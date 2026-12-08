@@ -6,11 +6,16 @@ if [[ $EUID -ne 0 ]]; then
   exit 1
 fi
 
-SRC="/home/nick/projects/kassadin-desktop"
+SRC="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"
+TARGET_HOME="$(getent passwd "${SUDO_USER:-$USER}" | cut -d: -f6)"
 
 echo "[1/3] Installing Chakra Petch & IBM Plex fonts system-wide (for SDDM)..."
 mkdir -p /usr/local/share/fonts/kassadin
-cp -f /home/nick/.local/share/fonts/kassadin/*.ttf /usr/local/share/fonts/kassadin/
+if ls "$SRC"/fonts/*.ttf >/dev/null 2>&1; then
+  cp -f "$SRC"/fonts/*.ttf /usr/local/share/fonts/kassadin/
+elif ls "$TARGET_HOME/.local/share/fonts/kassadin/"*.ttf >/dev/null 2>&1; then
+  cp -f "$TARGET_HOME/.local/share/fonts/kassadin/"*.ttf /usr/local/share/fonts/kassadin/
+fi
 fc-cache -f /usr/local/share/fonts/kassadin
 
 echo "[2/3] Installing KASSADIN SDDM theme..."

@@ -16,7 +16,7 @@ PlasmoidItem {
     Layout.minimumHeight: 48
     Layout.preferredHeight: 56
 
-    property string kernelVer: "7.4.0-RC3-1-MAINLINE"
+    property string kernelVer: "LOADING..."
     property bool logoHovered: false
 
     P5.DataSource {
