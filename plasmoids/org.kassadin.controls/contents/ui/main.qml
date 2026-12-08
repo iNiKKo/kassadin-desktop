@@ -19,8 +19,7 @@ PlasmoidItem {
     property bool btPickOpen: false
 
     property string wifiState: "OFF"
-    property string ethState: "OFF"
-    property string ethDev: ""
+    property var ethList: []
     property string hostName: "KASSADIN"
     property string connectingSsid: ""
     property string connectingBtAddr: ""
@@ -28,6 +27,7 @@ PlasmoidItem {
 
     readonly property string dataRoot: StandardPaths.writableLocation(StandardPaths.GenericDataLocation).toString().replace("file://", "")
     readonly property string boostScript: dataRoot + "/kassadin/scripts/kassadin-boost.py"
+    property bool boostEnabled: false
     property bool boostActive: false
     property bool boostRoot: false
     property bool winPickOpen: false
@@ -79,15 +79,19 @@ PlasmoidItem {
                 root.wifiState = out.toUpperCase() === "ENABLED" ? "ON" : "OFF"
             } else if (sourceName.indexOf("nmcli -t -f DEVICE,TYPE,STATE dev") === 0) {
                 var lines = out.split("\n")
-                var eth = "DISCONNECTED"
+                var eths = []
                 for (var i = 0; i < lines.length; i++) {
                     var cols = lines[i].split(":")
                     if (cols.length >= 3 && cols[1] === "ethernet") {
-                        root.ethDev = cols[0]
-                        if (cols[2] === "connected") eth = "CONNECTED"
+                        eths.push({ dev: cols[0], connected: cols[2] === "connected", state: cols[2].toUpperCase() })
                     }
                 }
-                root.ethState = eth
+                root.ethList = eths
+            } else if (sourceName.indexOf("kassadin-boost-enabled") !== -1) {
+                if (out === "BOOST_OK") {
+                    root.boostEnabled = true
+                    refreshBoost()
+                }
             } else if (sourceName.indexOf("nmcli dev connect") === 0 || sourceName.indexOf("nmcli dev disconnect") === 0) {
                 refreshNet()
             } else if (sourceName.indexOf("nmcli -t -f IN-USE,SSID,SIGNAL") === 0) {
@@ -127,11 +131,11 @@ PlasmoidItem {
 
     Component.onCompleted: {
         exec.run("hostname")
-        refreshBoost()
+        exec.run("sh -c 'test -f \"$HOME/.config/kassadin-boost-enabled\" && echo BOOST_OK || true'")
     }
 
     function refreshBoost() {
-        exec.run("python3 \"" + root.boostScript + "\" status")
+        if (root.boostEnabled) exec.run("python3 \"" + root.boostScript + "\" status")
     }
 
     function refreshNet() {
@@ -700,47 +704,48 @@ PlasmoidItem {
                     }
                 }
 
-                // ETHERNET row (with uniform ON/OFF switch + settings gear)
-                Rectangle {
-                    Layout.fillWidth: true
-                    height: 30
-                    color: "#191B1E"
-                    border.color: "#2F3236"
-                    RowLayout {
-                        anchors.fill: parent
-                        anchors.leftMargin: 10
-                        anchors.rightMargin: 8
-                        spacing: 8
-                        Text { Layout.alignment: Qt.AlignVCenter; text: "ETHERNET"; font.family: "Chakra Petch"; font.pixelSize: 12; color: "#D6D8D2" }
-                        Text {
-                            Layout.alignment: Qt.AlignVCenter
-                            text: root.ethState === "CONNECTED" ? "CONNECTED" : "OFF"
-                            font.family: "IBM Plex Mono"
-                            font.pixelSize: 9
-                            color: root.ethState === "CONNECTED" ? "#B8C7B4" : "#7A7E78"
-                        }
-                        Item { Layout.fillWidth: true }
-                        Text {
-                            Layout.alignment: Qt.AlignVCenter
-                            text: "⚙"
-                            font.pixelSize: 14
-                            color: ethCfgMa.containsMouse ? "#FF6200" : "#7A7E78"
-                            MouseArea {
-                                id: ethCfgMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-                                onClicked: { exec.run("systemsettings kcm_networkmanagement"); root.expanded = false }
+                // ETHERNET rows (supports 1, 2, or N wired / USB-Ethernet adapters)
+                Repeater {
+                    model: root.ethList.length > 0 ? root.ethList : [{ dev: "", connected: false, state: "OFF" }]
+                    delegate: Rectangle {
+                        Layout.fillWidth: true
+                        height: 30
+                        color: "#191B1E"
+                        border.color: "#2F3236"
+                        RowLayout {
+                            anchors.fill: parent
+                            anchors.leftMargin: 10
+                            anchors.rightMargin: 8
+                            spacing: 8
+                            Text {
+                                Layout.alignment: Qt.AlignVCenter
+                                text: root.ethList.length > 1 && modelData.dev ? ("ETHERNET (" + modelData.dev + ")") : "ETHERNET"
+                                font.family: "Chakra Petch"; font.pixelSize: 12; color: "#D6D8D2"
                             }
-                        }
-                        KassadinSwitch {
-                            Layout.alignment: Qt.AlignVCenter
-                            checked: root.ethState === "CONNECTED"
-                            onToggled: {
-                                if (root.ethDev.length === 0) return
-                                if (root.ethState === "CONNECTED") {
-                                    exec.run("nmcli dev disconnect \"" + root.ethDev + "\"")
-                                    root.ethState = "DISCONNECTED"
-                                } else {
-                                    exec.run("nmcli dev connect \"" + root.ethDev + "\"")
-                                    root.ethState = "CONNECTED"
+                            Text {
+                                Layout.alignment: Qt.AlignVCenter
+                                text: modelData.connected ? "CONNECTED" : (modelData.dev ? modelData.state : "OFF")
+                                font.family: "IBM Plex Mono"; font.pixelSize: 9
+                                color: modelData.connected ? "#B8C7B4" : "#7A7E78"
+                            }
+                            Item { Layout.fillWidth: true }
+                            Text {
+                                Layout.alignment: Qt.AlignVCenter
+                                text: "⚙"
+                                font.pixelSize: 14
+                                color: ethCfgMa.containsMouse ? "#FF6200" : "#7A7E78"
+                                MouseArea {
+                                    id: ethCfgMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                    onClicked: { exec.run("systemsettings kcm_networkmanagement"); root.expanded = false }
+                                }
+                            }
+                            KassadinSwitch {
+                                Layout.alignment: Qt.AlignVCenter
+                                checked: modelData.connected
+                                onToggled: {
+                                    if (!modelData.dev) return
+                                    if (modelData.connected) exec.run("nmcli dev disconnect \"" + modelData.dev + "\"")
+                                    else exec.run("nmcli dev connect \"" + modelData.dev + "\"")
                                 }
                             }
                         }
@@ -748,8 +753,9 @@ PlasmoidItem {
                 }
             }
 
-            // ===== SECTION 3: GAME // LATENCY BOOST (WINDOW-TARGETED) =====
+            // ===== SECTION 3: GAME // LATENCY BOOST (PERSONAL KASSADIN ONLY) =====
             Rectangle {
+                visible: root.boostEnabled
                 Layout.fillWidth: true
                 color: "#17191B"
                 border.color: root.boostActive ? "#FF6200" : "#2F3236"

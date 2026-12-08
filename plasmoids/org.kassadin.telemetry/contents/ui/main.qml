@@ -26,6 +26,9 @@ PlasmoidItem {
     property real fbCpuTemp: 0
     property real fbGpuPct: 0
     property real fbGpuTemp: 0
+    property bool hasGpu2: false
+    property real gpu2Pct: 0
+    property real gpu2Temp: 0
     readonly property string sensorsScript: StandardPaths.writableLocation(StandardPaths.GenericDataLocation).toString().replace("file://", "") + "/kassadin/scripts/kassadin-sensors.py"
 
     function moveMetric(key, dir) {
@@ -76,6 +79,13 @@ PlasmoidItem {
                     root.fbCpuTemp = Number(s.cpu_temp) || 0
                     root.fbGpuPct = Number(s.gpu_pct) || 0
                     root.fbGpuTemp = Number(s.gpu_temp) || 0
+                    if (s.gpus && s.gpus.length > 1) {
+                        root.hasGpu2 = true
+                        root.gpu2Pct = Number(s.gpus[1].pct) || 0
+                        root.gpu2Temp = Number(s.gpus[1].temp) || 0
+                    } else {
+                        root.hasGpu2 = false
+                    }
                 } catch (e) {}
                 disconnectSource(src)
                 return
@@ -305,14 +315,53 @@ PlasmoidItem {
 
                     Text {
                         text: {
-                            if (metricRow.key === "temp") return tempSensor.value !== undefined ? Math.round(Number(tempSensor.value)) + "°C" : "N/A"
-                            if (metricRow.key === "gputemp") return gpuTempSensor.value !== undefined ? Math.round(Number(gpuTempSensor.value)) + "°C" : "N/A"
-                            if (metricRow.key === "gpu") return gpuSensor.value !== undefined ? Math.round(metricRow.pct) + "%" : "N/A"
+                            if (metricRow.key === "temp" || metricRow.key === "gputemp") return Math.round(metricRow.pct) + "°C"
                             if (metricRow.key === "net") return metricRow.dlMb.toFixed(1) + "/" + metricRow.ulMb.toFixed(1) + "M"
                             return Math.round(metricRow.pct) + "%"
                         }
                         font.family: "IBM Plex Mono"
                         font.pixelSize: metricRow.key === "net" ? 10 : 11
+                        color: "#D6D8D2"
+                        horizontalAlignment: Text.AlignRight
+                        Layout.fillWidth: true
+                    }
+                }
+            }
+
+            // Dynamic GPU 2 rows when multi-GPU is detected
+            Repeater {
+                model: root.hasGpu2 ? [
+                    { label: "GPU 2",    pct: root.gpu2Pct,  isTemp: false },
+                    { label: "GPU 2 °C", pct: root.gpu2Temp, isTemp: true  }
+                ] : []
+                delegate: RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 8
+                    Text {
+                        text: modelData.label
+                        font.family: "Chakra Petch"
+                        font.pixelSize: 11
+                        font.letterSpacing: 1.2
+                        color: "#7A7E78"
+                        Layout.preferredWidth: 54
+                        elide: Text.ElideRight
+                    }
+                    Row {
+                        Layout.preferredWidth: 165
+                        spacing: 3
+                        Repeater {
+                            model: 12
+                            delegate: Rectangle {
+                                width: 11; height: 13
+                                property bool active: modelData.pct >= (index / 12.0) * 100.0 + 1
+                                color: !active ? "#2D3034" : (index >= 9 ? "#FF6200" : "#D6D8D2")
+                            }
+                        }
+                    }
+                    Text {
+                        text: Math.round(modelData.pct) + (modelData.isTemp ? "°C" : "%")
+                        font.family: "IBM Plex Mono"
+                        font.pixelSize: 11
                         color: "#D6D8D2"
                         horizontalAlignment: Text.AlignRight
                         Layout.fillWidth: true

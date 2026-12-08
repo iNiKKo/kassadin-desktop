@@ -24,7 +24,7 @@ MODULES = [
     {"id": "lockscreen", "name": "Lockscreen (Meta+L)", "cat": "VISUAL", "desc": "Split Signal Orange lockscreen with vertical password bars & orange cursor."},
     {"id": "konsole-fastfetch", "name": "Konsole & Fastfetch", "cat": "VISUAL", "desc": "IBM Plex Mono terminal profile & custom ASCII KASSADIN fastfetch config."},
     {"id": "plasmoid-topclock", "name": "Top Clock & Calendar", "cat": "WIDGETS", "desc": "Fixed-width Chakra Petch clock & calendar popup on the top-right bar."},
-    {"id": "plasmoid-controls", "name": "CTRL + Game Target Boost", "cat": "WIDGETS", "desc": "Audio/BT/Network drawer + 3-step Window-Targeted Game Boost & LatencyMon."},
+    {"id": "plasmoid-controls", "name": "CTRL // System Controls", "cat": "WIDGETS", "desc": "Audio, Wi-Fi, multi-Ethernet, Bluetooth, and Power quick-control drawer."},
     {"id": "plasmoid-rail", "name": "Left Dock Rail & Tray", "cat": "WIDGETS", "desc": "Middle-left vertical app rail with window slices and auto-detected default apps."},
     {"id": "plasmoid-launcher", "name": "KASSADIN Launcher + Uninstaller", "cat": "WIDGETS", "desc": "Spotlight search with right-click uninstall & Installed Apps batch tab."},
     {"id": "plasmoid-telemetry", "name": "SYS // TELEMETRY HUD", "cat": "WIDGETS", "desc": "12-segment multi-CPU/GPU/MEM/DISK/NET/USB HUD with +90° vertical collapse."},
@@ -365,7 +365,7 @@ if (d) {{
     var pos = {{
         "org.kassadin.telemetry": [Math.max(64, g.width - 472), 64, 352, 240],
         "org.kassadin.sysstatus": [Math.max(64, g.width - 472), 320, 352, 420],
-        "org.kassadin.stamp":     [Math.max(64, g.width - 500), Math.max(80, g.height - 110), 380, 56],
+        "org.kassadin.stamp":     [Math.max(64, g.width - 500), Math.max(80, g.height - 84), 380, 56],
         "org.kassadin.stash":     [72, 48, 112, 80]
     }};
     for (var k = 0; k < wantDesk.length; k++) {{
@@ -693,7 +693,16 @@ def serve_web(port):
         def log_message(self, *args):
             pass
 
-    with socketserver.TCPServer(("127.0.0.1", port), Handler) as httpd:
+    socketserver.TCPServer.allow_reuse_address = True
+    httpd = None
+    for p in list(range(port, port + 15)) + [0]:
+        try:
+            httpd = socketserver.TCPServer(("127.0.0.1", p), Handler)
+            port = httpd.server_address[1]
+            break
+        except OSError:
+            continue
+    with httpd:
         url = f"http://127.0.0.1:{port}"
         print(f"KASSADIN Control Center running at {url}")
         webbrowser.open(url)

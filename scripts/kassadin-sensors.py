@@ -50,20 +50,22 @@ def get_cpu_temp():
 
 
 def get_gpu_metrics():
-    """Return max GPU usage % and temp across AMD/Intel/NVIDIA GPUs."""
-    usages = []
-    temps = []
+    """Return list of {pct, temp} for all AMD/Intel/NVIDIA GPUs, plus max summary."""
+    gpus = []
     for card in sorted(glob.glob("/sys/class/drm/card[0-9]*/device")):
         busy = read_int(os.path.join(card, "gpu_busy_percent"))
-        if busy is not None:
-            usages.append(busy)
+        temp = None
         for hw in glob.glob(os.path.join(card, "hwmon/hwmon*")):
             for tp in glob.glob(os.path.join(hw, "temp*_input")):
                 val = read_int(tp)
                 if val is not None and 0 < val < 150000:
-                    temps.append(val / 1000.0)
+                    temp = round(val / 1000.0, 1)
                     break
-    if not usages:
+            if temp is not None:
+                break
+        if busy is not None or temp is not None:
+            gpus.append({"pct": round(busy or 0, 1), "temp": temp or 0.0})
+    if not gpus:
         try:
             r = subprocess.run(
                 ["nvidia-smi", "--query-gpu=utilization.gpu,temperature.gpu", "--format=csv,noheader,nounits"],
@@ -73,17 +75,18 @@ def get_gpu_metrics():
                 for line in r.stdout.strip().splitlines():
                     parts = [p.strip() for p in line.split(",")]
                     if len(parts) >= 2:
-                        usages.append(float(parts[0]))
-                        temps.append(float(parts[1]))
+                        gpus.append({"pct": round(float(parts[0]), 1), "temp": round(float(parts[1]), 1)})
         except Exception:
             pass
-    return (round(max(usages), 1) if usages else 0.0), (round(max(temps), 1) if temps else 0.0)
+    max_pct = max((g["pct"] for g in gpus), default=0.0)
+    max_tmp = max((g["temp"] for g in gpus), default=0.0)
+    return max_pct, max_tmp, gpus
 
 
 def main():
     cpu_temp = get_cpu_temp()
-    gpu_pct, gpu_temp = get_gpu_metrics()
-    print(json.dumps({"cpu_temp": cpu_temp, "gpu_pct": gpu_pct, "gpu_temp": gpu_temp}))
+    gpu_pct, gpu_temp, gpus = get_gpu_metrics()
+    print(json.dumps({"cpu_temp": cpu_temp, "gpu_pct": gpu_pct, "gpu_temp": gpu_temp, "gpus": gpus}))
 
 
 if __name__ == "__main__":
