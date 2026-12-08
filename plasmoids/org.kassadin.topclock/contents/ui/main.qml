@@ -8,6 +8,19 @@ PlasmoidItem {
     id: root
     Plasmoid.backgroundHints: PlasmaCore.Types.NoBackground
 
+    Connections {
+        target: Plasmoid.configuration
+        function onDiagOpenChanged() {
+            if (Plasmoid.configuration.diagOpen) {
+                calDialog.x = Screen.width - 296
+                calDialog.y = 38
+                calDialog.visible = true
+            } else {
+                calDialog.visible = false
+            }
+        }
+    }
+
     property string dateText: Qt.formatDateTime(new Date(), "yyyy.MM.dd")
     property string timeText: Qt.formatDateTime(new Date(), "hh:mm:ss")
     property int calYear: new Date().getFullYear()

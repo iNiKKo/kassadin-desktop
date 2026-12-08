@@ -13,6 +13,11 @@ PlasmoidItem {
     id: root
     Plasmoid.backgroundHints: PlasmaCore.Types.NoBackground
 
+    Connections {
+        target: Plasmoid.configuration
+        function onDiagOpenChanged() { root.expanded = Boolean(Plasmoid.configuration.diagOpen) }
+    }
+
     property bool audioInputTab: false
     property bool audioPickOpen: false
     property bool wifiPickOpen: false

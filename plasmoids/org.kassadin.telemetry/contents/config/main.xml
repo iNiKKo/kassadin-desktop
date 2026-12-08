@@ -15,5 +15,6 @@
     <entry name="showDisk" type="Bool"><default>false</default></entry>
     <entry name="showUsb" type="Bool"><default>true</default></entry>
     <entry name="metricOrder" type="String"><default>cpu,temp,mem,gpu,gputemp,gpu2,gpu2temp,net,disk,usb</default></entry>
+    <entry name="diagOpen" type="Bool"><default>false</default></entry>
   </group>
 </kcfg>

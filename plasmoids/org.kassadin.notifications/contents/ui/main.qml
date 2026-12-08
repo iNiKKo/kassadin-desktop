@@ -11,6 +11,11 @@ PlasmoidItem {
     Plasmoid.backgroundHints: PlasmaCore.Types.NoBackground
 
     property bool historyOpen: false
+
+    Connections {
+        target: Plasmoid.configuration
+        function onDiagOpenChanged() { root.historyOpen = Boolean(Plasmoid.configuration.diagOpen) }
+    }
     property bool dndActive: false
 
     NotificationManager.Settings {

@@ -12,6 +12,11 @@ PlasmoidItem {
 
     property bool deckOpen: false
 
+    Connections {
+        target: Plasmoid.configuration
+        function onDiagOpenChanged() { root.deckOpen = Boolean(Plasmoid.configuration.diagOpen) }
+    }
+
     Mpris.Mpris2Model { id: mpris }
     Vol.SinkModel { id: sinkModel }
     property var activeSink: Vol.PreferredDevice.sink

@@ -19,6 +19,15 @@ PlasmoidItem {
 
     property bool cfgOpen: false
     property bool collapsed: false
+
+    Connections {
+        target: Plasmoid.configuration
+        function onDiagOpenChanged() {
+            var on = Boolean(Plasmoid.configuration.diagOpen)
+            if (on) root.collapsed = false
+            root.cfgOpen = on
+        }
+    }
     readonly property var defaultOrder: ["cpu", "temp", "mem", "gpu", "gputemp", "gpu2", "gpu2temp", "net", "disk", "usb"]
     property var orderList: {
         var raw = (Plasmoid.configuration.metricOrder || "").split(",").filter(function(x) { return x.length > 0 })

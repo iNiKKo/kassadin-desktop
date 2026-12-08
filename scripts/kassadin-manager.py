@@ -481,6 +481,205 @@ def restore_defaults():
     return {"ok": True, "msg": msg, "log": res["log"]}
 
 
+def _session_env():
+    env = os.environ.copy()
+    need = ("DISPLAY", "WAYLAND_DISPLAY", "DBUS_SESSION_BUS_ADDRESS", "XDG_RUNTIME_DIR", "XDG_SESSION_TYPE")
+    if all(env.get(k) for k in ("DBUS_SESSION_BUS_ADDRESS", "XDG_RUNTIME_DIR")) and (env.get("WAYLAND_DISPLAY") or env.get("DISPLAY")):
+        return env
+    try:
+        r = subprocess.run(["pgrep", "-u", str(os.getuid()), "plasmashell"], capture_output=True, text=True, timeout=3)
+        pids = r.stdout.strip().splitlines()
+        if pids:
+            with open(f"/proc/{pids[0]}/environ", "rb") as f:
+                for item in f.read().split(b"\0"):
+                    if b"=" in item:
+                        k, v = item.decode("utf-8", "ignore").split("=", 1)
+                        if k in need and not env.get(k):
+                            env[k] = v
+    except Exception:
+        pass
+    return env
+
+
+def _run_env(cmd, env, timeout=15):
+    try:
+        return subprocess.run(cmd, env=env, capture_output=True, text=True, timeout=timeout)
+    except Exception as e:
+        return subprocess.CompletedProcess(cmd, 1, "", str(e))
+
+
+def run_diagnostic():
+    ts = time.strftime("%Y%m%d-%H%M%S")
+    desktop_dir = os.path.expanduser("~/Desktop")
+    base_dir = desktop_dir if os.path.isdir(desktop_dir) else os.path.expanduser("~")
+    diag_dir = os.path.join(base_dir, f"kassadin-diag-{ts}")
+    shots_dir = os.path.join(diag_dir, "screenshots")
+    cfg_out_dir = os.path.join(diag_dir, "configs")
+    os.makedirs(shots_dir, exist_ok=True)
+    os.makedirs(cfg_out_dir, exist_ok=True)
+
+    env = _session_env()
+    has_spectacle = bool(shutil.which("spectacle"))
+    has_qdbus = bool(shutil.which("qdbus6"))
+    results = []
+
+    def eval_plasma(js):
+        if not has_qdbus:
+            return ""
+        r = _run_env(["qdbus6", "org.kde.plasmashell", "/PlasmaShell", "org.kde.PlasmaShell.evaluateScript", js], env, timeout=8)
+        return (r.stdout or "").strip()
+
+    present_types = set()
+    if has_qdbus:
+        out = eval_plasma(
+            "var out=[];"
+            "var ps=panels(); for(var i=0;i<ps.length;i++){var ws=ps[i].widgets(); for(var j=0;j<ws.length;j++) out.push(ws[j].type);}"
+            "var ds=desktops(); for(var i=0;i<ds.length;i++){var ws=ds[i].widgets(); for(var j=0;j<ws.length;j++) out.push(ws[j].type);}"
+            "print(out.join(','));"
+        )
+        present_types = {x.strip() for x in out.split(",") if x.strip()}
+
+    def set_diag_open(plugin_type, state):
+        val = "true" if state else "false"
+        js = (
+            f"var target='{plugin_type}';"
+            "function upd(c){var ws=c.widgets();for(var j=0;j<ws.length;j++){if(!target||ws[j].type===target){ws[j].currentConfigGroup=['General'];ws[j].writeConfig('diagOpen'," + val + ");}}}"
+            "var ps=panels();for(var i=0;i<ps.length;i++)upd(ps[i]);"
+            "var ds=desktops();for(var i=0;i<ds.length;i++)upd(ds[i]);"
+        )
+        eval_plasma(js)
+
+    def capture(filename, label):
+        path = os.path.join(shots_dir, filename)
+        if not has_spectacle:
+            results.append({"id": filename, "ok": False, "status": "NO SPECTACLE"})
+            return False
+        r = _run_env(["spectacle", "-b", "-n", "-f", "-o", path], env, timeout=12)
+        ok = r.returncode == 0 and os.path.exists(path)
+        results.append({"id": filename, "ok": ok, "status": "CAPTURED" if ok else f"ERR ({r.returncode})"})
+        return ok
+
+    # 1. Clean desktop
+    set_diag_open("", False)
+    time.sleep(0.4)
+    capture("01-desktop.png", "Clean Desktop")
+
+    # 2. Launcher menu
+    if has_qdbus and "org.kassadin.launcher" in present_types:
+        _run_env(["qdbus6", "org.kde.plasmashell", "/PlasmaShell", "org.kde.PlasmaShell.activateLauncherMenu"], env, timeout=5)
+        time.sleep(0.6)
+        capture("02-launcher.png", "Launcher")
+        _run_env(["qdbus6", "org.kde.plasmashell", "/PlasmaShell", "org.kde.PlasmaShell.activateLauncherMenu"], env, timeout=5)
+        time.sleep(0.3)
+
+    # 3-7. Panel & desktop plasmoid popups
+    walkthrough = [
+        ("org.kassadin.controls", "03-controls.png", "CTRL // LUMINOS"),
+        ("org.kassadin.telemetry", "04-telemetry-customize.png", "Telemetry Customize"),
+        ("org.kassadin.topclock", "05-topclock.png", "Top Clock Calendar"),
+        ("org.kassadin.mediadeck", "06-mediadeck.png", "Media Deck"),
+        ("org.kassadin.notifications", "07-notifications.png", "Notifications"),
+    ]
+    for ptype, fname, lbl in walkthrough:
+        if ptype not in present_types:
+            results.append({"id": fname, "ok": True, "status": "SKIPPED (NOT ON PANEL)"})
+            continue
+        set_diag_open(ptype, True)
+        time.sleep(0.6)
+        capture(fname, lbl)
+        set_diag_open(ptype, False)
+        time.sleep(0.25)
+
+    # Collect system specs, configs, and logs
+    def cmd_out(cmd, timeout=8):
+        r = _run_env(cmd, env, timeout=timeout)
+        return (r.stdout or r.stderr or "").strip()
+
+    probe = {"hw": probe_system(), "modules": [{**m, "installed": is_installed(m["id"])} for m in MODULES], "deps": check_deps(), "update": check_git_update()}
+    sensors_out = cmd_out(["python3", os.path.join(REPO_DIR, "scripts", "kassadin-sensors.py")])
+    tray_out = cmd_out(["python3", os.path.join(REPO_DIR, "scripts", "kassadin-tray.py"), "list"])
+
+    plasmoids_dir = os.path.join(LOCAL_SHARE, "plasma", "plasmoids")
+    plasmoid_links = {}
+    if os.path.isdir(plasmoids_dir):
+        for fn in sorted(os.listdir(plasmoids_dir)):
+            fp = os.path.join(plasmoids_dir, fn)
+            plasmoid_links[fn] = os.path.realpath(fp) if os.path.islink(fp) else "dir"
+
+    for rel in BACKUP_FILES:
+        src = os.path.join(CFG_DIR, rel)
+        if os.path.exists(src):
+            shutil.copy2(src, os.path.join(cfg_out_dir, rel))
+
+    report = {
+        "timestamp": ts,
+        "diag_dir": diag_dir,
+        "session_env": {k: env.get(k, "") for k in ("XDG_SESSION_TYPE", "WAYLAND_DISPLAY", "DISPLAY")},
+        "probe": probe,
+        "uname": cmd_out(["uname", "-a"]),
+        "plasmashell_version": cmd_out(["plasmashell", "--version"]),
+        "memory": cmd_out(["free", "-h"]),
+        "pci_devices": cmd_out(["sh", "-c", "lspci -nn | grep -iE 'vga|3d|display|audio|network|ethernet|wireless'"]),
+        "displays": cmd_out(["kscreen-doctor", "-o"]) if shutil.which("kscreen-doctor") else cmd_out(["xrandr", "--query"]),
+        "pipewire": cmd_out(["wpctl", "status"]),
+        "sensors": sensors_out,
+        "tray": tray_out,
+        "plasmoid_links": plasmoid_links,
+        "journal_plasmashell": cmd_out(["journalctl", "--user", "-u", "plasma-plasmashell.service", "-n", "80", "--no-pager"]),
+        "journal_kwin": cmd_out(["journalctl", "--user", "-u", "plasma-kwin_wayland.service", "-n", "40", "--no-pager"]),
+        "screenshots": results,
+    }
+    with open(os.path.join(diag_dir, "report.json"), "w") as f:
+        json.dump(report, f, indent=2)
+
+    txt_lines = [
+        f"=== KASSADIN DIAGNOSTIC REPORT // {ts} ===",
+        f"HOST: {probe['hw']['user']}@{probe['hw']['host']} | KERNEL: {probe['hw']['kernel']}",
+        f"CPU: {probe['hw']['cpu']}",
+        f"GPU: {probe['hw']['gpu']}",
+        f"SESSION: {report['session_env']}",
+        f"PLASMA: {report['plasmashell_version']}",
+        f"GIT: {probe['update']}",
+        f"MISSING DEPS: {[d['name'] for d in probe['deps'].get('missing', [])]}",
+        "",
+        "--- MODULES ---",
+        *[f"  [{'ON ' if m['installed'] else 'OFF'}] {m['id']}" for m in probe["modules"]],
+        "",
+        "--- SCREENSHOTS ---",
+        *[f"  {s['id']}: {s['status']}" for s in results],
+        "",
+        "--- SENSORS ---",
+        sensors_out,
+        "",
+        "--- MEMORY ---",
+        report["memory"],
+        "",
+        "--- PCI ---",
+        report["pci_devices"],
+        "",
+        "--- DISPLAYS ---",
+        report["displays"],
+        "",
+        "--- PLASMASHELL JOURNAL (LAST 80) ---",
+        report["journal_plasmashell"],
+    ]
+    report_txt = "\n".join(txt_lines)
+    with open(os.path.join(diag_dir, "report.txt"), "w") as f:
+        f.write(report_txt)
+
+    archive_path = f"{diag_dir}.tar.gz"
+    _run_env(["tar", "-czf", archive_path, "-C", base_dir, os.path.basename(diag_dir)], env, timeout=20)
+    results.append({"id": os.path.basename(archive_path), "ok": os.path.exists(archive_path), "status": "PACKAGED" if os.path.exists(archive_path) else "TAR FAILED"})
+
+    return {
+        "ok": True,
+        "diag_dir": diag_dir,
+        "archive": archive_path,
+        "results": results,
+        "summary": report_txt[:4000],
+    }
+
+
 def self_update():
     st = check_git_update()
     if st["status"] in ("no_git", "no_remote"):
@@ -551,6 +750,7 @@ HTML_PAGE = """<!doctype html>
   <button onclick="setCat('SYSTEM',this)">SYSTEM &amp; PERF</button>
   <button onclick="setCat('EXPERIMENTAL',this)">EXPERIMENTAL</button>
   <div style="margin-left:auto;display:flex;gap:8px;">
+    <button onclick="runDiagnostic()" style="border-color:#60B280;color:#60B280;">DIAGNOSTIC MODE</button>
     <button onclick="restoreAll()" style="border-color:#D14343;color:#D14343;">RESTORE DEFAULTS</button>
     <button class="primary" onclick="applyNow()">APPLY SELECTED (<span id="selCnt">0</span>)</button>
   </div>
@@ -720,6 +920,11 @@ async function restoreAll() {
   showReport({ok: res.ok, results: (res.log||[]).map(s => ({id:s, ok:!s.startsWith('FAILED'), status:s.split(':')[0]})), diagnostics: ''});
   load();
 }
+async function runDiagnostic() {
+  startProgress('RUNNING DIAGNOSTIC WALKTHROUGH (CAPTURING UI & SPECS)...');
+  const res = await (await fetch('/api/diagnose', {method:'POST'})).json();
+  showReport({ok: res.ok, results: res.results || [], diagnostics: `BUNDLE: ${res.archive || res.diag_dir}\n\n${res.summary || ''}`});
+}
 load();
 </script></body></html>"""
 
@@ -761,6 +966,12 @@ def serve_web(port):
                 self.send_header("Content-Type", "application/json")
                 self.end_headers()
                 self.wfile.write(json.dumps(res).encode())
+            elif self.path == "/api/diagnose":
+                res = run_diagnostic()
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.end_headers()
+                self.wfile.write(json.dumps(res).encode())
 
         def log_message(self, *args):
             pass
@@ -787,6 +998,7 @@ def main():
     ap.add_argument("--check-update", action="store_true", help="Check GitHub/origin for new commits")
     ap.add_argument("--self-update", action="store_true", help="Pull updates and re-apply installed modules")
     ap.add_argument("--restore", action="store_true", help="Remove all KASSADIN modules and restore stock defaults")
+    ap.add_argument("--diagnose", action="store_true", help="Capture UI screenshots, system specs, configs, and logs")
     ap.add_argument("--apply-list", help="Comma-separated list of module IDs to apply")
     ap.add_argument("--port", type=int, default=8765, help="Web UI port")
     args = ap.parse_args()
@@ -800,6 +1012,8 @@ def main():
         print(json.dumps(self_update(), indent=2))
     elif args.restore:
         print(json.dumps(restore_defaults(), indent=2))
+    elif args.diagnose:
+        print(json.dumps(run_diagnostic(), indent=2))
     elif args.apply_list is not None:
         ids = [x.strip() for x in args.apply_list.split(",") if x.strip()]
         print(json.dumps(apply_modules(ids), indent=2))
