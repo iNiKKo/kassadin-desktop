@@ -599,7 +599,7 @@ def run_diagnostic():
     sensors_out = cmd_out(["python3", os.path.join(REPO_DIR, "scripts", "kassadin-sensors.py")])
     tray_out = cmd_out(["python3", os.path.join(REPO_DIR, "scripts", "kassadin-tray.py"), "list"])
 
-    plasmoids_dir = os.path.join(LOCAL_SHARE, "plasma", "plasmoids")
+    plasmoids_dir = os.path.join(DATA_DIR, "plasma", "plasmoids")
     plasmoid_links = {}
     if os.path.isdir(plasmoids_dir):
         for fn in sorted(os.listdir(plasmoids_dir)):
