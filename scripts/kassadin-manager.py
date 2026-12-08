@@ -609,7 +609,9 @@ def run_diagnostic():
     for rel in BACKUP_FILES:
         src = os.path.join(CFG_DIR, rel)
         if os.path.exists(src):
-            shutil.copy2(src, os.path.join(cfg_out_dir, rel))
+            dst = os.path.join(cfg_out_dir, rel)
+            os.makedirs(os.path.dirname(dst), exist_ok=True)
+            shutil.copy2(src, dst)
 
     report = {
         "timestamp": ts,
