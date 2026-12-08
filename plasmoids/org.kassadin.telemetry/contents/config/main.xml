@@ -8,10 +8,12 @@
     <entry name="showMem" type="Bool"><default>true</default></entry>
     <entry name="showGpu" type="Bool"><default>true</default></entry>
     <entry name="showGpuTemp" type="Bool"><default>true</default></entry>
+    <entry name="showGpu2" type="Bool"><default>true</default></entry>
+    <entry name="showGpu2Temp" type="Bool"><default>true</default></entry>
     <entry name="showTemp" type="Bool"><default>true</default></entry>
     <entry name="showNet" type="Bool"><default>false</default></entry>
     <entry name="showDisk" type="Bool"><default>false</default></entry>
     <entry name="showUsb" type="Bool"><default>true</default></entry>
-    <entry name="metricOrder" type="String"><default>cpu,temp,mem,gpu,gputemp,net,disk,usb</default></entry>
+    <entry name="metricOrder" type="String"><default>cpu,temp,mem,gpu,gputemp,gpu2,gpu2temp,net,disk,usb</default></entry>
   </group>
 </kcfg>

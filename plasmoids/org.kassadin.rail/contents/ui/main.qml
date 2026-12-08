@@ -41,7 +41,9 @@ PlasmoidItem {
                 } catch (e) {}
             } else if (src.indexOf("DETECT_LAUNCHERS") !== -1) {
                 var arr = out.split("\n").filter(function(x) { return x.trim().length > 0 })
-                if (arr.length > 0) tasksModel.launcherList = arr
+                Plasmoid.configuration.pinnedApps = arr.join(",")
+                Plasmoid.configuration.pinnedInitialized = true
+                tasksModel.launcherList = arr
             } else if (src.indexOf("kassadin-tray.py") !== -1 && src.indexOf(" kill") !== -1) {
                 root._lastTrayJson = ""
                 refreshTray()
@@ -53,10 +55,25 @@ PlasmoidItem {
 
     function detectInstalledLaunchers() {
         root._detectRan = true
-        trayExec.run("sh -c '# DETECT_LAUNCHERS\nfor d in org.kde.konsole.desktop kitty.desktop alacritty.desktop org.kde.dolphin.desktop thunar.desktop zen.desktop firefox.desktop chromium.desktop google-chrome.desktop; do if [ -f \"$HOME/.local/share/applications/$d\" ] || [ -f \"/usr/share/applications/$d\" ] || [ -f \"/var/lib/flatpak/exports/share/applications/$d\" ]; then echo \"applications:$d\"; fi; done | head -n 4'")
+        trayExec.run("sh -c '# DETECT_LAUNCHERS\n"
+            + "find_first() { for d in \"$@\"; do for dir in \"$HOME/.local/share/applications\" \"$HOME/.local/share/flatpak/exports/share/applications\" \"/var/lib/flatpak/exports/share/applications\" \"/usr/share/applications\"; do if [ -f \"$dir/$d\" ]; then echo \"applications:$d\"; return 0; fi; done; done; }\n"
+            + "find_first Alacritty.desktop alacritty.desktop kitty.desktop com.mitchellh.ghostty.desktop org.wezfurlong.wezterm.desktop org.kde.konsole.desktop\n"
+            + "find_first org.kde.dolphin.desktop thunar.desktop nemo.desktop pcmanfm-qt.desktop org.gnome.Nautilus.desktop\n"
+            + "find_first zen.desktop app.zen_browser.zen.desktop zen-browser.desktop firefox.desktop librewolf.desktop chromium.desktop google-chrome.desktop brave-browser.desktop\n"
+            + "'")
     }
 
-    Component.onCompleted: detectInstalledLaunchers()
+    function loadPinnedApps() {
+        if (Plasmoid.configuration.pinnedInitialized) {
+            var raw = String(Plasmoid.configuration.pinnedApps || "")
+            var arr = raw.split(",").map(function(x) { return x.trim() }).filter(function(x) { return x.length > 0 })
+            tasksModel.launcherList = arr
+        } else {
+            detectInstalledLaunchers()
+        }
+    }
+
+    Component.onCompleted: loadPinnedApps()
 
     function refreshTray() {
         trayExec.run("python3 \"" + root.trayScript + "\" list")
@@ -70,20 +87,73 @@ PlasmoidItem {
         onTriggered: root.refreshTray()
     }
 
-    function isPinnedApp(appName, appId) {
-        var id = String(appId || "")
-        for (var i = 0; i < tasksModel.launcherList.length; i++) {
-            if (tasksModel.launcherList[i] === id) return true
+    function normalizeLauncherId(val) {
+        var s = String(val || "").trim().toLowerCase()
+        if (!s) return ""
+        var slash = s.lastIndexOf("/")
+        if (slash !== -1) s = s.slice(slash + 1)
+        if (s.indexOf("applications:") === 0) s = s.slice(13)
+        if (s.endsWith(".desktop")) s = s.slice(0, -8)
+        return s
+    }
+
+    function launcherUrlFor(launcherUrl, appId) {
+        var u = String(launcherUrl || "").trim()
+        if (u) return u
+        var id = String(appId || "").trim()
+        if (!id) return ""
+        return id.toLowerCase().endsWith(".desktop") ? ("applications:" + id) : ("applications:" + id + ".desktop")
+    }
+
+    function isPinnedApp(appName, appId, launcherUrl) {
+        var nId = normalizeLauncherId(appId)
+        var nUrl = normalizeLauncherId(launcherUrl)
+        var list = tasksModel.launcherList || []
+        for (var i = 0; i < list.length; i++) {
+            var nItem = normalizeLauncherId(list[i])
+            if (nItem && (nItem === nId || nItem === nUrl)) return true
         }
-        var s = ((appName || "") + " " + id).toLowerCase()
-        return s.indexOf("konsole") !== -1 || s.indexOf("dolphin") !== -1 || s.indexOf("zen") !== -1
+        return false
+    }
+
+    function savePinnedList(arr) {
+        Plasmoid.configuration.pinnedApps = arr.join(",")
+        Plasmoid.configuration.pinnedInitialized = true
+        tasksModel.launcherList = arr
+    }
+
+    function pinApp(launcherUrl, appId) {
+        var url = launcherUrlFor(launcherUrl, appId)
+        if (!url) return
+        var target = normalizeLauncherId(url)
+        var next = []
+        var list = tasksModel.launcherList || []
+        for (var i = 0; i < list.length; i++) {
+            if (normalizeLauncherId(list[i]) === target) return
+            next.push(list[i])
+        }
+        next.push(url)
+        savePinnedList(next)
+    }
+
+    function unpinApp(launcherUrl, appId) {
+        var nId = normalizeLauncherId(appId)
+        var nUrl = normalizeLauncherId(launcherUrl)
+        var next = []
+        var list = tasksModel.launcherList || []
+        for (var i = 0; i < list.length; i++) {
+            var nItem = normalizeLauncherId(list[i])
+            if (nItem && (nItem === nId || nItem === nUrl)) continue
+            next.push(list[i])
+        }
+        savePinnedList(next)
     }
 
     function customIconFor(appName, appId) {
         var s = ((appName || "") + " " + (appId || "")).toLowerCase()
-        if (s.indexOf("konsole") !== -1 || s.indexOf("terminal") !== -1 || s.indexOf("kitty") !== -1 || s.indexOf("alacritty") !== -1)
+        if (s.indexOf("konsole") !== -1 || s.indexOf("terminal") !== -1 || s.indexOf("kitty") !== -1 || s.indexOf("alacritty") !== -1 || s.indexOf("wezterm") !== -1 || s.indexOf("ghostty") !== -1 || s.indexOf("foot") !== -1)
             return Qt.resolvedUrl("../icons/term.svg")
-        if (s.indexOf("dolphin") !== -1 || s.indexOf("files") !== -1)
+        if (s.indexOf("dolphin") !== -1 || s.indexOf("files") !== -1 || s.indexOf("thunar") !== -1 || s.indexOf("nemo") !== -1 || s.indexOf("nautilus") !== -1 || s.indexOf("pcmanfm") !== -1)
             return Qt.resolvedUrl("../icons/files.svg")
         if (s.indexOf("zen") !== -1)
             return Qt.resolvedUrl("../icons/zen.svg")
@@ -123,7 +193,7 @@ PlasmoidItem {
         separateLaunchers: false
         filterMinimized: false
         launcherList: []
-        onCountChanged: if (tasksModel.launcherList.length === 0 && !root._detectRan) root.detectInstalledLaunchers()
+        onCountChanged: if (!Plasmoid.configuration.pinnedInitialized && tasksModel.launcherList.length === 0 && !root._detectRan) root.detectInstalledLaunchers()
     }
 
     // Background / minimized apps ONLY (filterNotMinimized hides all visible windows)
@@ -154,7 +224,8 @@ PlasmoidItem {
             delegate: Rectangle {
                 id: tile
                 readonly property string appKey: ((model.AppName || "") + " " + (model.AppId || "") + " " + (model.display || "")).toLowerCase()
-                visible: root.isPinnedApp(model.AppName || model.display, model.AppId) || !Boolean(model.IsMinimized) || Boolean(model.IsLauncher)
+                readonly property bool isPinned: Boolean(model.IsLauncher) || root.isPinnedApp(model.AppName || model.display, model.AppId, model.LauncherUrlWithoutIcon)
+                visible: isPinned || !Boolean(model.IsMinimized)
                 Layout.alignment: Qt.AlignHCenter
                 width: 42
                 height: visible ? 42 : 0
@@ -373,7 +444,7 @@ PlasmoidItem {
                         visible: false
 
                         mainItem: Rectangle {
-                            width: 158
+                            width: 186
                             height: ctxCol.implicitHeight + 8
                             color: "#151719"
                             border.color: "#4A4E54"
@@ -408,6 +479,60 @@ PlasmoidItem {
                                         cursorShape: Qt.PointingHandCursor
                                         onClicked: {
                                             tasksModel.requestNewInstance(tasksModel.index(index, 0))
+                                            ctxDialog.visible = false
+                                        }
+                                    }
+                                }
+
+                                Rectangle {
+                                    visible: !tile.isPinned && root.launcherUrlFor(model.LauncherUrlWithoutIcon, model.AppId) !== ""
+                                    Layout.fillWidth: true
+                                    height: 28
+                                    color: pinMa.containsMouse ? "#24E05A00" : "transparent"
+                                    Text {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        anchors.left: parent.left
+                                        anchors.leftMargin: 10
+                                        text: "PIN TO SIDEBAR"
+                                        font.family: "Chakra Petch"
+                                        font.pixelSize: 11
+                                        font.letterSpacing: 1
+                                        color: "#D6D8D2"
+                                    }
+                                    MouseArea {
+                                        id: pinMa
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: {
+                                            root.pinApp(model.LauncherUrlWithoutIcon, model.AppId)
+                                            ctxDialog.visible = false
+                                        }
+                                    }
+                                }
+
+                                Rectangle {
+                                    visible: tile.isPinned
+                                    Layout.fillWidth: true
+                                    height: 28
+                                    color: unpinMa.containsMouse ? "#24E05A00" : "transparent"
+                                    Text {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        anchors.left: parent.left
+                                        anchors.leftMargin: 10
+                                        text: "REMOVE FROM SIDEBAR"
+                                        font.family: "Chakra Petch"
+                                        font.pixelSize: 11
+                                        font.letterSpacing: 1
+                                        color: "#D6D8D2"
+                                    }
+                                    MouseArea {
+                                        id: unpinMa
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: {
+                                            root.unpinApp(model.LauncherUrlWithoutIcon, model.AppId)
                                             ctxDialog.visible = false
                                         }
                                     }
@@ -480,7 +605,7 @@ PlasmoidItem {
             for (var i = 0; i < bgTasksModel.rowCount(); i++) {
                 var idx = bgTasksModel.index(i, 0)
                 var nm = bgTasksModel.data(idx, Qt.DisplayRole) || ""
-                if (!root.isPinnedApp(nm, "")) count++
+                if (!root.isPinnedApp(nm, "", "")) count++
             }
             for (var j = 0; j < trayListModel.count; j++) {
                 var t = trayListModel.get(j)
@@ -553,7 +678,7 @@ PlasmoidItem {
             model: bgTasksModel
             delegate: Rectangle {
                 readonly property string appKey: ((model.AppName || "") + " " + (model.AppId || "") + " " + (model.display || "")).toLowerCase()
-                property bool isPinned: root.isPinnedApp(model.AppName || model.display, model.AppId)
+                property bool isPinned: root.isPinnedApp(model.AppName || model.display, model.AppId, model.LauncherUrlWithoutIcon)
                 visible: root.bgExpanded && !isPinned
                 Layout.alignment: Qt.AlignHCenter
                 width: 40

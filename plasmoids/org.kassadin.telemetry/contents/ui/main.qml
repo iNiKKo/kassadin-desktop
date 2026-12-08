@@ -19,7 +19,16 @@ PlasmoidItem {
 
     property bool cfgOpen: false
     property bool collapsed: false
-    property var orderList: (Plasmoid.configuration.metricOrder || "cpu,temp,mem,gpu,gputemp,net,disk,usb").split(",")
+    readonly property var defaultOrder: ["cpu", "temp", "mem", "gpu", "gputemp", "gpu2", "gpu2temp", "net", "disk", "usb"]
+    property var orderList: {
+        var raw = (Plasmoid.configuration.metricOrder || "").split(",").filter(function(x) { return x.length > 0 })
+        if (raw.length === 0) return defaultOrder.slice()
+        var out = raw.slice()
+        for (var i = 0; i < defaultOrder.length; i++) {
+            if (out.indexOf(defaultOrder[i]) === -1) out.push(defaultOrder[i])
+        }
+        return out
+    }
     property string usbLabel: ""
     property real usbPct: 0
     property bool usbMounted: false
@@ -49,6 +58,8 @@ PlasmoidItem {
         case "mem": return { cfg: "showMem", label: "MEM" }
         case "gpu": return { cfg: "showGpu", label: "GPU" }
         case "gputemp": return { cfg: "showGpuTemp", label: "GPU °C" }
+        case "gpu2": return { cfg: "showGpu2", label: "GPU 2" }
+        case "gpu2temp": return { cfg: "showGpu2Temp", label: "GPU 2 °C" }
         case "net": return { cfg: "showNet", label: "NET ↓↑" }
         case "disk": return { cfg: "showDisk", label: "DISK" }
         case "usb": return { cfg: "showUsb", label: "USB" }
@@ -201,7 +212,8 @@ PlasmoidItem {
                             Layout.fillWidth: true
                             spacing: 6
                             property var m: root.metaFor(modelData)
-                            property bool isOn: Plasmoid.configuration[m.cfg]
+                            property bool isOn: Boolean(Plasmoid.configuration[m.cfg])
+                            visible: (modelData !== "gpu2" && modelData !== "gpu2temp") || root.hasGpu2
 
                             Rectangle {
                                 Layout.fillWidth: true
@@ -244,7 +256,7 @@ PlasmoidItem {
                     id: metricRow
                     property string key: modelData
                     property var m: root.metaFor(key)
-                    visible: Plasmoid.configuration[m.cfg] && (key !== "usb" || root.usbMounted)
+                    visible: Boolean(Plasmoid.configuration[m.cfg]) && (key !== "usb" || root.usbMounted) && ((key !== "gpu2" && key !== "gpu2temp") || root.hasGpu2)
                     Layout.fillWidth: true
                     spacing: 8
 
@@ -253,6 +265,8 @@ PlasmoidItem {
                         if (key === "mem") return Math.min(100, Math.max(0, Number(memSensor.value) || 0))
                         if (key === "gpu") return Math.min(100, Math.max(0, (Number(gpuSensor.value) > 0 ? Number(gpuSensor.value) : root.fbGpuPct)))
                         if (key === "gputemp") return Math.min(100, Math.max(0, (Number(gpuTempSensor.value) > 0 ? Number(gpuTempSensor.value) : root.fbGpuTemp)))
+                        if (key === "gpu2") return Math.min(100, Math.max(0, root.gpu2Pct))
+                        if (key === "gpu2temp") return Math.min(100, Math.max(0, root.gpu2Temp))
                         if (key === "temp") return Math.min(100, Math.max(0, (Number(tempSensor.value) > 0 ? Number(tempSensor.value) : root.fbCpuTemp)))
                         if (key === "disk") return Math.min(100, Math.max(0, Number(diskSensor.value) || 0))
                         if (key === "usb") return Math.min(100, Math.max(0, root.usbPct))
@@ -267,7 +281,7 @@ PlasmoidItem {
                         font.pixelSize: 11
                         font.letterSpacing: 1.2
                         color: key === "usb" ? "#FF6200" : "#7A7E78"
-                        Layout.preferredWidth: 54
+                        Layout.preferredWidth: 70
                         elide: Text.ElideRight
                     }
 
@@ -315,53 +329,12 @@ PlasmoidItem {
 
                     Text {
                         text: {
-                            if (metricRow.key === "temp" || metricRow.key === "gputemp") return Math.round(metricRow.pct) + "°C"
+                            if (metricRow.key === "temp" || metricRow.key === "gputemp" || metricRow.key === "gpu2temp") return Math.round(metricRow.pct) + "°C"
                             if (metricRow.key === "net") return metricRow.dlMb.toFixed(1) + "/" + metricRow.ulMb.toFixed(1) + "M"
                             return Math.round(metricRow.pct) + "%"
                         }
                         font.family: "IBM Plex Mono"
                         font.pixelSize: metricRow.key === "net" ? 10 : 11
-                        color: "#D6D8D2"
-                        horizontalAlignment: Text.AlignRight
-                        Layout.fillWidth: true
-                    }
-                }
-            }
-
-            // Dynamic GPU 2 rows when multi-GPU is detected
-            Repeater {
-                model: root.hasGpu2 ? [
-                    { label: "GPU 2",    pct: root.gpu2Pct,  isTemp: false },
-                    { label: "GPU 2 °C", pct: root.gpu2Temp, isTemp: true  }
-                ] : []
-                delegate: RowLayout {
-                    Layout.fillWidth: true
-                    spacing: 8
-                    Text {
-                        text: modelData.label
-                        font.family: "Chakra Petch"
-                        font.pixelSize: 11
-                        font.letterSpacing: 1.2
-                        color: "#7A7E78"
-                        Layout.preferredWidth: 54
-                        elide: Text.ElideRight
-                    }
-                    Row {
-                        Layout.preferredWidth: 165
-                        spacing: 3
-                        Repeater {
-                            model: 12
-                            delegate: Rectangle {
-                                width: 11; height: 13
-                                property bool active: modelData.pct >= (index / 12.0) * 100.0 + 1
-                                color: !active ? "#2D3034" : (index >= 9 ? "#FF6200" : "#D6D8D2")
-                            }
-                        }
-                    }
-                    Text {
-                        text: Math.round(modelData.pct) + (modelData.isTemp ? "°C" : "%")
-                        font.family: "IBM Plex Mono"
-                        font.pixelSize: 11
                         color: "#D6D8D2"
                         horizontalAlignment: Text.AlignRight
                         Layout.fillWidth: true
