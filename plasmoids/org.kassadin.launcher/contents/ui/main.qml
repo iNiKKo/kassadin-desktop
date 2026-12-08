@@ -112,7 +112,8 @@ PlasmoidItem {
 
     function launchDesktop(desktopId) {
         spotWin.visible = false
-        appExec.connectSource("gtk-launch \"" + desktopId.replace(/"/g, "") + "\"")
+        var safeId = String(desktopId || "").replace(/"/g, "")
+        appExec.connectSource("setsid -f gtk-launch \"" + safeId + "\" >/dev/null 2>&1 </dev/null")
     }
 
     function toggleSpotlight() {
