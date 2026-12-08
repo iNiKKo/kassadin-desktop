@@ -52,10 +52,17 @@ def get_cpu_temp():
 def get_gpu_metrics():
     """Return list of {pct, temp} for all AMD/Intel/NVIDIA GPUs, plus max summary."""
     gpus = []
-    for card in sorted(glob.glob("/sys/class/drm/card[0-9]*/device")):
-        busy = read_int(os.path.join(card, "gpu_busy_percent"))
+    for card_dev in sorted(glob.glob("/sys/class/drm/card[0-9]*/device")):
+        card_dir = os.path.dirname(card_dev)
+        busy = read_int(os.path.join(card_dev, "gpu_busy_percent"))
+        if busy is None:
+            cur = read_int(os.path.join(card_dir, "gt_cur_freq_mhz")) or read_int(os.path.join(card_dir, "gt/gt0/rps_cur_freq_mhz"))
+            mx = read_int(os.path.join(card_dir, "gt_max_freq_mhz")) or read_int(os.path.join(card_dir, "gt/gt0/rps_max_freq_mhz"))
+            mn = read_int(os.path.join(card_dir, "gt_min_freq_mhz")) or read_int(os.path.join(card_dir, "gt/gt0/rps_min_freq_mhz")) or 0
+            if cur is not None and mx is not None and mx > mn:
+                busy = max(0, min(100, round(((cur - mn) / float(mx - mn)) * 100)))
         temp = None
-        for hw in glob.glob(os.path.join(card, "hwmon/hwmon*")):
+        for hw in glob.glob(os.path.join(card_dev, "hwmon/hwmon*")):
             for tp in glob.glob(os.path.join(hw, "temp*_input")):
                 val = read_int(tp)
                 if val is not None and 0 < val < 150000:

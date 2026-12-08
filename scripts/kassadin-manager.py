@@ -351,13 +351,37 @@ def apply_modules(selected_ids, manage_plasma=True):
             ("plasmoid-stamp", "org.kassadin.stamp"),
             ("plasmoid-stash", "org.kassadin.stash"),
         ] if m in sel]
+        stash_root = os.path.join(DATA_DIR, "kassadin-stash")
+        disk_stashes = []
+        if os.path.isdir(stash_root):
+            for name in sorted(os.listdir(stash_root)):
+                full = os.path.join(stash_root, name)
+                if name.startswith("stash_") and os.path.isdir(full):
+                    try:
+                        if os.listdir(full):
+                            disk_stashes.append(name)
+                    except OSError:
+                        pass
         if want_left or want_top or want_desk:
             js = f"""
 var g = screenGeometry(0);
 var wantLeft = {json.dumps(want_left)};
 var wantTop = {json.dumps(want_top)};
 var wantDesk = {json.dumps(want_desk)};
+var diskStashes = {json.dumps(disk_stashes)};
+var savedRailPinned = "";
+var savedRailInit = false;
 var existing = panels();
+for (var i = 0; i < existing.length; i++) {{
+    var pws = existing[i].widgets();
+    for (var j = 0; j < pws.length; j++) {{
+        if (pws[j].type === "org.kassadin.rail") {{
+            pws[j].currentConfigGroup = ["General"];
+            savedRailPinned = pws[j].readConfig("pinnedApps", "");
+            savedRailInit = String(pws[j].readConfig("pinnedInitialized", "false")).toLowerCase() === "true";
+        }}
+    }}
+}}
 if (wantLeft.length > 0 || wantTop.length > 0) {{
     for (var i = existing.length - 1; i >= 0; i--) {{
         existing[i].remove();
@@ -369,7 +393,12 @@ if (wantLeft.length > 0 || wantTop.length > 0) {{
         lp.floating = false;
         lp.addWidget("org.kde.plasma.panelspacer");
         if (wantLeft.indexOf("org.kassadin.rail") !== -1) {{
-            lp.addWidget("org.kassadin.rail");
+            var rw = lp.addWidget("org.kassadin.rail");
+            if (savedRailInit) {{
+                rw.currentConfigGroup = ["General"];
+                rw.writeConfig("pinnedApps", savedRailPinned);
+                rw.writeConfig("pinnedInitialized", true);
+            }}
             lp.addWidget("org.kde.plasma.panelspacer");
         }}
         if (wantLeft.indexOf("org.kassadin.launcher") !== -1) {{
@@ -398,8 +427,16 @@ if (wantLeft.length > 0 || wantTop.length > 0) {{
 }}
 var d = desktops()[0];
 if (d) {{
+    var keepStash = wantDesk.indexOf("org.kassadin.stash") !== -1;
+    var activeStashIds = [];
     var dws = d.widgets();
     for (var i = dws.length - 1; i >= 0; i--) {{
+        if (dws[i].type === "org.kassadin.stash" && keepStash) {{
+            dws[i].currentConfigGroup = ["General"];
+            var fid = String(dws[i].readConfig("folderId", "") || ("stash_" + dws[i].id));
+            activeStashIds.push(fid);
+            continue;
+        }}
         if (dws[i].type.indexOf("org.kassadin.") === 0) {{
             dws[i].remove();
         }}
@@ -412,8 +449,23 @@ if (d) {{
     }};
     for (var k = 0; k < wantDesk.length; k++) {{
         var t = wantDesk[k];
-        var p = pos[t];
-        d.addWidget(t, p[0], p[1], p[2], p[3]);
+        if (t === "org.kassadin.stash") {{
+            var added = 0;
+            for (var s = 0; s < diskStashes.length; s++) {{
+                if (activeStashIds.indexOf(diskStashes[s]) === -1) {{
+                    var sw = d.addWidget("org.kassadin.stash", 72, 48 + (activeStashIds.length + added) * 96, 112, 80);
+                    sw.currentConfigGroup = ["General"];
+                    sw.writeConfig("folderId", diskStashes[s]);
+                    added++;
+                }}
+            }}
+            if (activeStashIds.length === 0 && added === 0) {{
+                d.addWidget("org.kassadin.stash", 72, 48, 112, 80);
+            }}
+        }} else {{
+            var p = pos[t];
+            d.addWidget(t, p[0], p[1], p[2], p[3]);
+        }}
     }}
 }}
 """
@@ -559,10 +611,17 @@ def run_diagnostic():
         results.append({"id": filename, "ok": ok, "status": "CAPTURED" if ok else f"ERR ({r.returncode})"})
         return ok
 
-    # 1. Clean desktop
+    def toggle_show_desktop():
+        if has_qdbus:
+            _run_env(["qdbus6", "org.kde.kglobalaccel", "/component/kwin", "org.kde.kglobalaccel.Component.invokeShortcut", "Show Desktop"], env, timeout=5)
+
+    # 1. Clean desktop (temporarily show desktop so windows don't cover widgets)
     set_diag_open("", False)
-    time.sleep(0.4)
+    toggle_show_desktop()
+    time.sleep(0.5)
     capture("01-desktop.png", "Clean Desktop")
+    toggle_show_desktop()
+    time.sleep(0.3)
 
     # 2. Launcher menu
     if has_qdbus and "org.kassadin.launcher" in present_types:
@@ -574,20 +633,25 @@ def run_diagnostic():
 
     # 3-7. Panel & desktop plasmoid popups
     walkthrough = [
-        ("org.kassadin.controls", "03-controls.png", "CTRL // LUMINOS"),
-        ("org.kassadin.telemetry", "04-telemetry-customize.png", "Telemetry Customize"),
-        ("org.kassadin.topclock", "05-topclock.png", "Top Clock Calendar"),
-        ("org.kassadin.mediadeck", "06-mediadeck.png", "Media Deck"),
-        ("org.kassadin.notifications", "07-notifications.png", "Notifications"),
+        ("org.kassadin.controls", "03-controls.png", "CTRL // LUMINOS", False),
+        ("org.kassadin.telemetry", "04-telemetry-customize.png", "Telemetry Customize", True),
+        ("org.kassadin.topclock", "05-topclock.png", "Top Clock Calendar", False),
+        ("org.kassadin.mediadeck", "06-mediadeck.png", "Media Deck", False),
+        ("org.kassadin.notifications", "07-notifications.png", "Notifications", False),
     ]
-    for ptype, fname, lbl in walkthrough:
+    for ptype, fname, lbl, show_desk in walkthrough:
         if ptype not in present_types:
             results.append({"id": fname, "ok": True, "status": "SKIPPED (NOT ON PANEL)"})
             continue
+        if show_desk:
+            toggle_show_desktop()
+            time.sleep(0.35)
         set_diag_open(ptype, True)
         time.sleep(0.6)
         capture(fname, lbl)
         set_diag_open(ptype, False)
+        if show_desk:
+            toggle_show_desktop()
         time.sleep(0.25)
 
     # Collect system specs, configs, and logs

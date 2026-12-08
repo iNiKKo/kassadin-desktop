@@ -88,7 +88,11 @@ PlasmoidItem {
                 for (var i = 0; i < lines.length; i++) {
                     var cols = lines[i].split(":")
                     if (cols.length >= 3 && cols[1] === "ethernet") {
-                        eths.push({ dev: cols[0], connected: cols[2] === "connected", state: cols[2].toUpperCase() })
+                        var dev = cols[0]
+                        var st = cols[2].toLowerCase()
+                        if (/^(veth|docker|br-|virbr|tun|tap|wg|tailscale|lxc|podman|cni|flannel)/i.test(dev)) continue
+                        if (st === "unmanaged") continue
+                        eths.push({ dev: dev, connected: st === "connected", state: cols[2].toUpperCase() })
                     }
                 }
                 root.ethList = eths
@@ -151,7 +155,7 @@ PlasmoidItem {
         }
     }
 
-    onExpandedChanged: if (expanded) { refreshNet(); refreshBoost() }
+    onExpandedChanged: if (root.expanded) { refreshNet(); refreshBoost() }
 
     compactRepresentation: Item {
         property bool isVert: Plasmoid.formFactor === PlasmaCore.Types.Vertical
