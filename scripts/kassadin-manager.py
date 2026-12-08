@@ -171,7 +171,33 @@ def remove_path(dst):
         os.remove(dst)
 
 
-def apply_modules(selected_ids):
+BACKUP_DIR = os.path.join(HOME, ".local", "state", "kassadin-preinstall-backup")
+BACKUP_FILES = [
+    "plasma-org.kde.plasma.desktop-appletsrc",
+    "plasmashellrc",
+    "plasmarc",
+    "kwinrc",
+    "kdeglobals",
+    "gtk-3.0/gtk.css",
+    "gtk-4.0/gtk.css",
+]
+
+
+def save_preinstall_backup():
+    if os.path.exists(BACKUP_DIR):
+        return
+    os.makedirs(BACKUP_DIR, exist_ok=True)
+    for rel in BACKUP_FILES:
+        src = os.path.join(CFG_DIR, rel)
+        dst = os.path.join(BACKUP_DIR, rel)
+        if os.path.exists(src):
+            os.makedirs(os.path.dirname(dst), exist_ok=True)
+            shutil.copy2(src, dst)
+
+
+def apply_modules(selected_ids, manage_plasma=True):
+    if selected_ids:
+        save_preinstall_backup()
     ensure_link(REPO_DIR, os.path.join(DATA_DIR, "kassadin"))
     sel = set(selected_ids)
     log, results, diag_lines = [], [], []
@@ -303,7 +329,7 @@ def apply_modules(selected_ids):
             diag_lines.append(f"[{mid}] {detail}")
 
     # Apply Plasma panels & desktop widgets layout dynamically for any resolution
-    if shutil.which("plasmashell") and shutil.which("qdbus6"):
+    if manage_plasma and shutil.which("plasmashell") and shutil.which("qdbus6"):
         if shutil.which("kbuildsycoca6"):
             run(["kbuildsycoca6"])
         if shutil.which("systemctl"):
@@ -408,19 +434,44 @@ if (d) {{
 
 
 def restore_defaults():
-    res = apply_modules([])
-    if shutil.which("plasma-apply-colorscheme"):
-        run(["plasma-apply-colorscheme", "BreezeDark"])
-    if shutil.which("kwriteconfig6"):
-        run(["kwriteconfig6", "--file", os.path.join(CFG_DIR, "plasmarc"), "--group", "Theme", "--key", "name", "default"])
-        run(["kwriteconfig6", "--file", os.path.join(CFG_DIR, "kwinrc"), "--group", "Compositing", "--key", "LatencyPolicy", "--delete"])
-        run(["kwriteconfig6", "--file", os.path.join(CFG_DIR, "kwinrc"), "--group", "Compositing", "--key", "AllowTearing", "--delete"])
-        run(["kwriteconfig6", "--file", os.path.join(CFG_DIR, "kwinrc"), "--group", "KDE", "--key", "AnimationDurationFactor", "--delete"])
+    if shutil.which("systemctl") and shutil.which("plasmashell"):
+        run(["systemctl", "--user", "stop", "plasma-plasmashell.service"], timeout=10)
+
+    res = apply_modules([], manage_plasma=False)
+
+    restored_from_backup = False
+    if os.path.isdir(BACKUP_DIR) and os.path.exists(os.path.join(BACKUP_DIR, "plasma-org.kde.plasma.desktop-appletsrc")):
+        for rel in BACKUP_FILES:
+            src = os.path.join(BACKUP_DIR, rel)
+            dst = os.path.join(CFG_DIR, rel)
+            if os.path.exists(src):
+                os.makedirs(os.path.dirname(dst), exist_ok=True)
+                shutil.copy2(src, dst)
+        restored_from_backup = True
+    else:
+        # Clean factory Plasma 6 fallback if no pre-install backup exists
+        for fn in ("plasma-org.kde.plasma.desktop-appletsrc", "plasmashellrc"):
+            remove_path(os.path.join(CFG_DIR, fn))
+        if shutil.which("plasma-apply-colorscheme"):
+            run(["plasma-apply-colorscheme", "BreezeDark"])
+        if shutil.which("kwriteconfig6"):
+            run(["kwriteconfig6", "--file", os.path.join(CFG_DIR, "plasmarc"), "--group", "Theme", "--key", "name", "default"])
+            run(["kwriteconfig6", "--file", os.path.join(CFG_DIR, "kwinrc"), "--group", "Compositing", "--key", "LatencyPolicy", "--delete"])
+            run(["kwriteconfig6", "--file", os.path.join(CFG_DIR, "kwinrc"), "--group", "Compositing", "--key", "AllowTearing", "--delete"])
+            run(["kwriteconfig6", "--file", os.path.join(CFG_DIR, "kwinrc"), "--group", "KDE", "--key", "AnimationDurationFactor", "--delete"])
+
     if shutil.which("qdbus6"):
         run(["qdbus6", "org.kde.KWin", "/KWin", "reconfigure"])
+    if shutil.which("kbuildsycoca6"):
+        run(["kbuildsycoca6"])
     if shutil.which("systemctl") and shutil.which("plasmashell"):
-        run(["systemctl", "--user", "restart", "plasma-plasmashell.service"], timeout=10)
-    return {"ok": True, "msg": "Restored stock Plasma defaults.", "log": res["log"]}
+        run(["systemctl", "--user", "start", "plasma-plasmashell.service"], timeout=12)
+        if not restored_from_backup and shutil.which("qdbus6"):
+            time.sleep(3)
+            run(["plasma-apply-wallpaperimage", "/usr/share/wallpapers/Next/contents/images/2560x1440.png"])
+
+    msg = "Restored your previous desktop backup." if restored_from_backup else "Reset to clean stock Plasma 6 defaults."
+    return {"ok": True, "msg": msg, "log": res["log"]}
 
 
 def self_update():
