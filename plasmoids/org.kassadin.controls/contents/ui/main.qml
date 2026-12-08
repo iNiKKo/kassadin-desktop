@@ -999,7 +999,7 @@ PlasmoidItem {
                             MouseArea {
                                 id: benchMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
                                 onClicked: {
-                                    exec.run("konsole -e " + root.dataRoot + "/kassadin/scripts/kassadin-latencymon.sh")
+                                    exec.run("sh -c 'S=\"" + root.dataRoot + "/kassadin/scripts/kassadin-latencymon.sh\"; if command -v konsole >/dev/null 2>&1; then konsole -e \"$S\"; elif command -v kitty >/dev/null 2>&1; then kitty \"$S\"; elif command -v alacritty >/dev/null 2>&1; then alacritty -e \"$S\"; elif command -v foot >/dev/null 2>&1; then foot \"$S\"; elif command -v wezterm >/dev/null 2>&1; then wezterm start -- \"$S\"; elif flatpak info org.kde.konsole >/dev/null 2>&1; then flatpak run org.kde.konsole -e \"$S\"; fi'")
                                     root.expanded = false
                                 }
                             }

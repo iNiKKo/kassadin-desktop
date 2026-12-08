@@ -49,19 +49,22 @@ def run(cmd, timeout=15):
 def check_deps():
     """Check runtime/optional dependencies and build a distro install command."""
     checks = [
-        ("sensors", "lm_sensors", "CPU/GPU fallback sensors"),
-        ("fastfetch", "fastfetch", "Fastfetch system info"),
-        ("pw-metadata", "pipewire", "PipeWire low-latency audio"),
-        ("pactl", "libpulse", "Audio & Bluetooth control"),
+        ("sensors", "lm_sensors", "CPU/GPU fallback sensors", ["plasmoid-telemetry"]),
+        ("fastfetch", "fastfetch", "Fastfetch system info", ["konsole-fastfetch"]),
+        ("pw-metadata", "pipewire", "PipeWire low-latency audio", ["pipewire-lowlat"]),
+        ("pactl", "libpulse", "Audio & Bluetooth control", ["plasmoid-controls", "plasmoid-mediadeck"]),
+        ("gamemoded", "gamemode", "Game Mode CPU/I/O boost", ["game-boost"]),
     ]
-    if is_installed("game-boost"):
-        checks.append(("gamemoded", "gamemode", "Game Mode CPU/I/O boost"))
+    all_missing = []
     missing = []
     pkgs = []
-    for bin_name, pkg, why in checks:
+    for bin_name, pkg, why, mods in checks:
         if not shutil.which(bin_name):
-            missing.append({"name": pkg, "why": why})
-            pkgs.append(pkg)
+            item = {"name": pkg, "why": why, "modules": mods}
+            all_missing.append(item)
+            if pkg != "gamemode" or is_installed("game-boost"):
+                missing.append(item)
+                pkgs.append(pkg)
     has_term = any(shutil.which(t) for t in ("konsole", "kitty", "alacritty", "foot", "wezterm", "gnome-terminal"))
     if not has_term:
         for fp_dir in ("/var/lib/flatpak/app", os.path.join(DATA_DIR, "flatpak/app")):
@@ -69,25 +72,29 @@ def check_deps():
                 has_term = True
                 break
     if not has_term:
-        missing.append({"name": "konsole", "why": "Terminal emulator"})
+        item = {"name": "konsole", "why": "Terminal emulator", "modules": ["konsole-fastfetch", "plasmoid-sysstatus", "plasmoid-controls"]}
+        all_missing.append(item)
+        missing.append(item)
         pkgs.append("konsole")
     # Check python-gobject for UDisks2 NVMe SMART
     gi_r = run(["python3", "-c", "import gi; gi.require_version('UDisks', '2.0')"])
     if gi_r.returncode != 0:
         r2 = run(["python3", "-c", "from gi.repository import Gio"])
         if r2.returncode != 0:
-            missing.append({"name": "python-gobject", "why": "NVMe SMART health"})
+            item = {"name": "python-gobject", "why": "NVMe SMART health", "modules": ["plasmoid-sysstatus"]}
+            all_missing.append(item)
+            missing.append(item)
             pkgs.append("python-gobject")
 
-    install_cmd = ""
-    if pkgs:
-        if shutil.which("pacman"):
-            install_cmd = "sudo pacman -S --needed " + " ".join(pkgs)
-        elif shutil.which("apt-get"):
-            install_cmd = "sudo apt install -y " + " ".join(pkgs)
-        elif shutil.which("dnf"):
-            install_cmd = "sudo dnf install -y " + " ".join(pkgs)
-    return {"missing": missing, "install_cmd": install_cmd}
+    pkg_mgr = ""
+    if shutil.which("pacman"):
+        pkg_mgr = "sudo pacman -S --needed "
+    elif shutil.which("apt-get"):
+        pkg_mgr = "sudo apt install -y "
+    elif shutil.which("dnf"):
+        pkg_mgr = "sudo dnf install -y "
+    install_cmd = (pkg_mgr + " ".join(pkgs)) if (pkgs and pkg_mgr) else ""
+    return {"missing": missing, "all_missing": all_missing, "pkg_mgr": pkg_mgr, "install_cmd": install_cmd}
 
 
 def check_git_update():
@@ -823,6 +830,24 @@ HTML_PAGE = """<!doctype html>
 </div>
 <div id="sections"></div>
 
+<div id="depModal" class="modal-bg">
+  <div class="modal" style="border-color:#FF9E2C;">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+      <span style="font-weight:700;font-size:12px;color:#FF9E2C;">MISSING DEPENDENCIES FOR SELECTED MODULES</span>
+      <button onclick="closeDepModal()" style="padding:3px 9px;font-size:10px;">CANCEL</button>
+    </div>
+    <div id="depList" style="display:flex;flex-direction:column;gap:6px;margin-bottom:12px;font-size:11px;"></div>
+    <div id="depCmdBox" style="background:#101113;border:1px solid var(--brd);padding:10px;margin-bottom:12px;display:flex;justify-content:space-between;align-items:center;gap:8px;">
+      <code id="depCmdTxt" style="font-size:11px;color:#FF9E2C;word-break:break-all;"></code>
+      <button onclick="copyDepCmd()" style="border-color:#FF9E2C;color:#FF9E2C;flex-shrink:0;">COPY COMMAND</button>
+    </div>
+    <div style="display:flex;justify-content:flex-end;gap:8px;">
+      <button onclick="retryDeps()" style="border-color:#60B280;color:#60B280;">REFRESH / RETRY</button>
+      <button class="primary" onclick="closeDepModal(); applyNow(true)">CONTINUE ANYWAY</button>
+    </div>
+  </div>
+</div>
+
 <div id="progModal" class="modal-bg">
   <div class="modal">
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
@@ -966,7 +991,39 @@ function showReport(res) {
     db.style.display = 'none';
   }
 }
-async function applyNow() {
+function selectedMissingDeps() {
+  const all = (DATA && DATA.deps && DATA.deps.all_missing) ? DATA.deps.all_missing : [];
+  return all.filter(d => (d.modules || []).some(m => SEL.has(m)));
+}
+function closeDepModal() { document.getElementById('depModal').classList.remove('open'); }
+function copyDepCmd() { navigator.clipboard?.writeText(document.getElementById('depCmdTxt').textContent).catch(() => {}); }
+function showDepModal(miss) {
+  document.getElementById('depList').innerHTML = miss.map(d =>
+    `<div style="padding:6px 10px;background:#121314;border:1px solid #59391A;display:flex;justify-content:space-between;gap:10px;"><span><b style="color:#FF9E2C;">${d.name}</b> — ${d.why}</span><span style="color:var(--mut);">${d.modules.filter(m=>SEL.has(m)).join(', ')}</span></div>`
+  ).join('');
+  const pkgs = miss.map(d => d.name).join(' ');
+  const mgr = (DATA.deps && DATA.deps.pkg_mgr) ? DATA.deps.pkg_mgr : '';
+  document.getElementById('depCmdTxt').textContent = mgr ? (mgr + pkgs) : pkgs;
+  document.getElementById('depModal').classList.add('open');
+}
+async function retryDeps() {
+  await load();
+  const miss = selectedMissingDeps();
+  if (miss.length === 0) {
+    closeDepModal();
+    applyNow(true);
+  } else {
+    showDepModal(miss);
+  }
+}
+async function applyNow(force) {
+  if (!force) {
+    const miss = selectedMissingDeps();
+    if (miss.length > 0) {
+      showDepModal(miss);
+      return;
+    }
+  }
   startProgress('APPLYING MODULES & RESTARTING PLASMA...');
   const res = await (await fetch('/api/apply', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({selected:[...SEL]})})).json();
   showReport(res);

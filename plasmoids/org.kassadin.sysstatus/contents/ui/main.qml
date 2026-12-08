@@ -236,7 +236,7 @@ PlasmoidItem {
                             anchors.fill: parent
                             enabled: root.kernelErrCount > 0
                             cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
-                            onClicked: exec.run("konsole -e bash -c 'journalctl -p 3 -b -t kernel --no-pager; echo; read -p \"Press Enter...\"'")
+                            onClicked: exec.run("sh -c 'CMD=\"journalctl -p 3 -b -t kernel --no-pager; echo; read -p \\\"Press Enter...\\\"\"; if command -v konsole >/dev/null 2>&1; then konsole -e bash -c \"$CMD\"; elif command -v kitty >/dev/null 2>&1; then kitty bash -c \"$CMD\"; elif command -v alacritty >/dev/null 2>&1; then alacritty -e bash -c \"$CMD\"; elif command -v foot >/dev/null 2>&1; then foot bash -c \"$CMD\"; elif command -v wezterm >/dev/null 2>&1; then wezterm start -- bash -c \"$CMD\"; elif flatpak info org.kde.konsole >/dev/null 2>&1; then flatpak run org.kde.konsole -e bash -c \"$CMD\"; fi'")
                         }
                     }
                 }

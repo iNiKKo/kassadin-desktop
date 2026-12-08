@@ -101,16 +101,23 @@ def get_pw_quantum():
 
 def get_gpu_info():
     cards = sorted(glob.glob("/sys/class/drm/card*/device/power_dpm_force_performance_level"))
-    if not cards:
-        return "N/A", "N/A"
-    dpm = read_first(cards[0], "auto")
-    prof_path = os.path.join(os.path.dirname(cards[0]), "pp_power_profile_mode")
-    prof = "AUTO"
-    for line in read_first(prof_path).splitlines():
-        if "*" in line and ":" in line:
-            prof = line.split(":")[0].strip().split()[-1].replace("*", "")
-            break
-    return dpm, prof
+    if cards:
+        dpm = read_first(cards[0], "auto")
+        prof_path = os.path.join(os.path.dirname(cards[0]), "pp_power_profile_mode")
+        prof = "AUTO"
+        for line in read_first(prof_path).splitlines():
+            if "*" in line and ":" in line:
+                prof = line.split(":")[0].strip().split()[-1].replace("*", "")
+                break
+        return dpm, prof
+    if shutil.which("nvidia-smi"):
+        r = run(["nvidia-smi", "--query-gpu=pstate,persistence_mode", "--format=csv,noheader,nounits"])
+        if r.returncode == 0 and r.stdout.strip():
+            parts = [p.strip() for p in r.stdout.strip().splitlines()[0].split(",")]
+            pstate = parts[0] if parts else "N/A"
+            pm = "PM" if len(parts) > 1 and parts[1].lower() == "enabled" else "AUTO"
+            return pstate, pm
+    return "N/A", "N/A"
 
 
 def kread(group, key, default=""):
@@ -426,6 +433,10 @@ def apply_root(enable=True):
                 f.write(lvl + "\n")
         except Exception:
             pass
+    if shutil.which("nvidia-smi"):
+        run(["nvidia-smi", "-pm", "1" if enable else "0"])
+        if shutil.which("nvidia-settings"):
+            run(["nvidia-settings", "-a", f"[gpu:0]/GpuPowerMizerMode={'1' if enable else '0'}"])
     for p in glob.glob("/sys/devices/system/cpu/cpu*/cpuidle/state3/disable"):
         try:
             with open(p, "w") as f:
