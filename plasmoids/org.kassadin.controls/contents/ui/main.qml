@@ -34,16 +34,13 @@ PlasmoidItem {
     readonly property string boostScript: dataRoot + "/kassadin/scripts/kassadin-boost.py"
     property bool boostEnabled: false
     property bool boostActive: false
-    property bool boostRoot: false
+    property bool btAudioConnected: false
     property bool winPickOpen: false
     property int selWinPid: 0
     property string selWinName: ""
-    property string boostMode: "ultra" // "balanced" | "ultra" | "comp"
     property string btMode: "keep"     // "keep" | "sbc-xq" | "sbc"
     property string activeTargetName: ""
     property int activeTargetPid: 0
-    property string boostAuditLine: "CPU: -- // GPU: -- // KWIN: --"
-    property string boostAudioLine: "PW: -- // BT: -- // BALOO: --"
     property int benchMaxUs: 0
 
     TaskManager.TasksModel {
@@ -120,17 +117,10 @@ PlasmoidItem {
                 try {
                     var b = JSON.parse(out)
                     root.boostActive = !!b.active
-                    root.boostRoot = !!b.root_boosted
+                    root.btAudioConnected = Boolean(b.bt_profile && b.bt_profile !== "none")
                     root.activeTargetName = b.target_name || ""
                     root.activeTargetPid = b.target_pid || 0
                     root.benchMaxUs = b.bench_max_us || 0
-                    root.boostAuditLine = "CPU: " + (b.cpu_gov || "--").toUpperCase()
-                        + " // GPU: " + (b.gpu_dpm === "high" ? "HIGH" : (b.gpu_profile || "--"))
-                        + " // KWIN: " + (b.kwin_latency || "--").toUpperCase()
-                        + (root.benchMaxUs > 0 ? (" // MAX:" + root.benchMaxUs + "us") : "")
-                    root.boostAudioLine = "PW: " + (b.pw_quantum || "--") + "q"
-                        + " // BT: " + (b.bt_profile === "a2dp-sink-sbc" ? "SBC" : (b.bt_profile === "a2dp-sink-sbc_xq" ? "SBC-XQ" : (b.bt_profile === "a2dp-sink" ? "LDAC" : (b.bt_profile || "NONE").toUpperCase())))
-                        + " // BALOO: " + (b.baloo_suspended ? "PAUSED" : "ON")
                 } catch (e) {}
             }
             disconnectSource(sourceName)
@@ -874,42 +864,15 @@ PlasmoidItem {
                         }
                     }
 
-                    // 2. Mode & Bluetooth Codec Selector
+                    // 2. Bluetooth Codec Selector (only shown when a BT audio device is connected)
                     RowLayout {
+                        visible: root.btAudioConnected
                         Layout.fillWidth: true
                         spacing: 4
-                        Text { text: "2. MODE"; font.family: "IBM Plex Mono"; font.pixelSize: 9; color: "#7A7E78" }
+                        Text { text: "2. BT  "; font.family: "IBM Plex Mono"; font.pixelSize: 9; color: "#7A7E78" }
                         Repeater {
                             model: [
-                                { k: "balanced", l: "BALANCED" },
-                                { k: "ultra",    l: "ULTRA FPS" },
-                                { k: "comp",     l: "COMP" }
-                            ]
-                            delegate: Rectangle {
-                                Layout.fillWidth: true; height: 20
-                                property bool act: root.boostMode === modelData.k
-                                color: act ? "#24E05A00" : "#121315"
-                                border.color: act ? "#FF6200" : "#2F3236"
-                                Text {
-                                    anchors.centerIn: parent; text: modelData.l
-                                    font.family: "IBM Plex Mono"; font.pixelSize: 9
-                                    color: act ? "#FF6200" : "#A3A8AD"
-                                }
-                                MouseArea {
-                                    anchors.fill: parent; cursorShape: Qt.PointingHandCursor; enabled: !root.boostActive
-                                    onClicked: root.boostMode = modelData.k
-                                }
-                            }
-                        }
-                    }
-
-                    RowLayout {
-                        Layout.fillWidth: true
-                        spacing: 4
-                        Text { text: "   BT  "; font.family: "IBM Plex Mono"; font.pixelSize: 9; color: "#7A7E78" }
-                        Repeater {
-                            model: [
-                                { k: "keep",   l: "KEEP LDAC" },
+                                { k: "keep",   l: "KEEP CURRENT" },
                                 { k: "sbc-xq", l: "SBC-XQ" },
                                 { k: "sbc",    l: "SBC LOW" }
                             ]
@@ -931,7 +894,7 @@ PlasmoidItem {
                         }
                     }
 
-                    // 3. Start / Stop + Root GPU Lock
+                    // Start / Stop + Bench
                     RowLayout {
                         Layout.fillWidth: true
                         spacing: 6
@@ -944,7 +907,7 @@ PlasmoidItem {
                             border.color: root.boostActive || (bstMa.containsMouse && root.selWinName.length > 0) ? "#FF6200" : "#2F3236"
                             Text {
                                 anchors.centerIn: parent
-                                text: root.boostActive ? "STOP & RESTORE DEFAULTS" : "3. START GAME BOOST"
+                                text: root.boostActive ? "STOP & RESTORE DEFAULTS" : "START GAME BOOST"
                                 font.family: "Chakra Petch"
                                 font.pixelSize: 10
                                 font.weight: Font.Bold
@@ -958,28 +921,9 @@ PlasmoidItem {
                                         exec.run("python3 \"" + root.boostScript + "\" off")
                                     } else if (root.selWinName.length > 0) {
                                         var safeName = root.selWinName.replace(/"/g, "")
-                                        exec.run("python3 \"" + root.boostScript + "\" start " + root.selWinPid + " \"" + safeName + "\" " + root.boostMode + " " + root.btMode)
+                                        exec.run("python3 \"" + root.boostScript + "\" start " + root.selWinPid + " \"" + safeName + "\" ultra " + root.btMode)
                                     }
                                 }
-                            }
-                        }
-
-                        Rectangle {
-                            implicitWidth: rootLatLbl.implicitWidth + 14
-                            height: 26
-                            color: root.boostRoot ? "#24E05A00" : "#121315"
-                            border.color: root.boostRoot || rootLatMa.containsMouse ? "#FF6200" : "#2F3236"
-                            Text {
-                                id: rootLatLbl
-                                anchors.centerIn: parent
-                                text: root.boostRoot ? "GPU: HIGH" : "GPU: LOCK"
-                                font.family: "IBM Plex Mono"
-                                font.pixelSize: 10
-                                color: root.boostRoot ? "#FF6200" : "#A3A8AD"
-                            }
-                            MouseArea {
-                                id: rootLatMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-                                onClicked: exec.run("python3 \"" + root.boostScript + "\" root-toggle")
                             }
                         }
 
@@ -1004,23 +948,6 @@ PlasmoidItem {
                                 }
                             }
                         }
-                    }
-
-                    Text {
-                        Layout.fillWidth: true
-                        elide: Text.ElideRight
-                        text: root.boostAuditLine
-                        font.family: "IBM Plex Mono"
-                        font.pixelSize: 9
-                        color: "#7A7E78"
-                    }
-                    Text {
-                        Layout.fillWidth: true
-                        elide: Text.ElideRight
-                        text: root.boostAudioLine
-                        font.family: "IBM Plex Mono"
-                        font.pixelSize: 9
-                        color: "#7A7E78"
                     }
                 }
             }

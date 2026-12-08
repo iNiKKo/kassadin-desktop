@@ -292,6 +292,7 @@ def apply_boost(pid, name, mode, bt_mode):
 
     run(["powerprofilesctl", "set", "performance"])
     gamemode_ctl(pid, register=True)
+    apply_root(True)
 
     if mode == "balanced":
         kwrite("Compositing", "LatencyPolicy", "Low")
@@ -348,6 +349,7 @@ def restore_all():
 
     tpid = st.get("target_pid", 0)
     gamemode_ctl(tpid, register=False)
+    apply_root(False)
     if pid_alive(tpid):
         prioritize_target(tpid, nice_val=0, io_class="2", io_level="4")
 
