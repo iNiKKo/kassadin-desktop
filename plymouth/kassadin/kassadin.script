@@ -1,0 +1,126 @@
+Window.SetBackgroundTopColor(0.067, 0.071, 0.075);
+Window.SetBackgroundBottomColor(0.067, 0.071, 0.075);
+
+sw = Window.GetWidth();
+sh = Window.GetHeight();
+cx = sw / 2;
+cy = sh / 2;
+
+logo_img = Image("logo.png");
+logo_spr = Sprite(logo_img);
+logo_spr.SetX(cx - logo_img.GetWidth() / 2);
+logo_spr.SetY(cy - 210);
+
+word_img = Image("wordmark.png");
+word_spr = Sprite(word_img);
+word_spr.SetX(cx - word_img.GetWidth() / 2);
+word_spr.SetY(cy - 30);
+
+mode = Plymouth.GetMode();
+is_shutdown = (mode == "shutdown" || mode == "reboot");
+
+// Pre-rendered stage labels (initramfs-safe, zero pango/font dependency)
+for (i = 0; i < 5; i++) {
+    if (is_shutdown) {
+        stage_imgs[i] = Image("shutdown-" + i + ".png");
+    } else {
+        stage_imgs[i] = Image("status-" + i + ".png");
+    }
+}
+status_spr = Sprite(stage_imgs[0]);
+status_spr.SetX(cx - stage_imgs[0].GetWidth() / 2);
+status_spr.SetY(cy + 145);
+cur_stage = 0;
+
+// 4-frame stepped pixel spinner
+for (i = 0; i < 4; i++) {
+    spin_imgs[i] = Image("spinner-" + i + ".png");
+}
+spin_spr = Sprite(spin_imgs[0]);
+spin_spr.SetX(cx - spin_imgs[0].GetWidth() / 2);
+spin_spr.SetY(cy + 70);
+tick = 0;
+
+// 28-segment progress bar
+seg_on = Image("seg-on.png");
+seg_off = Image("seg-off.png");
+num_segs = 28;
+seg_w = seg_on.GetWidth();
+seg_gap = 8;
+total_bar_w = num_segs * seg_w + (num_segs - 1) * seg_gap;
+bar_x0 = cx - total_bar_w / 2;
+bar_y = cy + 190;
+
+for (i = 0; i < num_segs; i++) {
+    seg_spr[i] = Sprite(seg_off);
+    seg_spr[i].SetX(bar_x0 + i * (seg_w + seg_gap));
+    seg_spr[i].SetY(bar_y);
+}
+
+boot_progress = 0.05;
+quitting = 0;
+fade_alpha = 1.0;
+
+fun set_stage(idx) {
+    if (idx == cur_stage) return;
+    cur_stage = idx;
+    status_spr.SetImage(stage_imgs[idx]);
+    status_spr.SetX(cx - stage_imgs[idx].GetWidth() / 2);
+}
+
+fun set_all_opacity(a) {
+    logo_spr.SetOpacity(a);
+    word_spr.SetOpacity(a);
+    status_spr.SetOpacity(a);
+    spin_spr.SetOpacity(a);
+    for (i = 0; i < num_segs; i++) {
+        seg_spr[i].SetOpacity(a);
+    }
+}
+
+fun refresh_callback() {
+    tick++;
+    frame = Math.Int(tick / 8) % 4;
+    spin_spr.SetImage(spin_imgs[frame]);
+
+    filled = Math.Int(boot_progress * num_segs);
+    if (filled < 1) filled = 1;
+    if (filled > num_segs) filled = num_segs;
+    for (i = 0; i < num_segs; i++) {
+        if (i < filled) {
+            seg_spr[i].SetImage(seg_on);
+        } else {
+            seg_spr[i].SetImage(seg_off);
+        }
+    }
+
+    if (quitting == 1 && fade_alpha > 0.0) {
+        fade_alpha = fade_alpha - 0.08;
+        if (fade_alpha < 0.0) fade_alpha = 0.0;
+        set_all_opacity(fade_alpha);
+    }
+}
+Plymouth.SetRefreshFunction(refresh_callback);
+
+fun progress_callback(duration, progress) {
+    if (progress > boot_progress) {
+        boot_progress = progress;
+    }
+    if (boot_progress >= 0.90) {
+        set_stage(4);
+    } else if (boot_progress >= 0.70) {
+        set_stage(3);
+    } else if (boot_progress >= 0.45) {
+        set_stage(2);
+    } else if (boot_progress >= 0.20) {
+        set_stage(1);
+    }
+}
+Plymouth.SetBootProgressFunction(progress_callback);
+
+fun quit_callback() {
+    quitting = 1;
+    boot_progress = 1.0;
+    set_stage(4);
+}
+Plymouth.SetQuitFunction(quit_callback);

@@ -1,0 +1,14 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Authors": [{ "Name": "nick" }],
+        "Category": "Windows and Tasks",
+        "Description": "KASSADIN vertical app rail with segmented multi-window slice indicators",
+        "Icon": "preferences-system-windows",
+        "Id": "org.kassadin.rail",
+        "License": "MIT",
+        "Name": "Kassadin Rail",
+        "Version": "0.1"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0"
+}

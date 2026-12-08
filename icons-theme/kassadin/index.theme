@@ -1,0 +1,34 @@
+[Icon Theme]
+Name=Kassadin
+Comment=KASSADIN Graphic Realism Industrial Icons
+Inherits=breeze-dark
+
+Directories=places/32,places/64,mimetypes/32,mimetypes/64
+
+[places/32]
+Size=32
+Context=Places
+Type=Scalable
+MinSize=16
+MaxSize=256
+
+[places/64]
+Size=64
+Context=Places
+Type=Scalable
+MinSize=16
+MaxSize=256
+
+[mimetypes/32]
+Size=32
+Context=MimeTypes
+Type=Scalable
+MinSize=16
+MaxSize=256
+
+[mimetypes/64]
+Size=64
+Context=MimeTypes
+Type=Scalable
+MinSize=16
+MaxSize=256

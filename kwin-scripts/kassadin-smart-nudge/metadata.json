@@ -1,0 +1,13 @@
+{
+    "KPackageStructure": "KWin/Script",
+    "KPlugin": {
+        "Authors": [{ "Name": "nick" }],
+        "Description": "KASSADIN progressive 2-N grid, 18px snap padding, mouse edge-docking, insert-between, and slot restore",
+        "Id": "kassadin-smart-nudge",
+        "License": "MIT",
+        "Name": "Kassadin Smart Nudge",
+        "Version": "0.3"
+    },
+    "X-Plasma-API": "javascript",
+    "X-Plasma-MainScript": "code/main.js"
+}

@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <rect id="hint-tile-center" x="0" y="0" width="2" height="2" fill="none"/>
+  <rect id="hint-focus-over-base" x="4" y="0" width="2" height="2" fill="none"/>
+
+  <!-- base (normal input) -->
+  <rect id="base-center" x="2" y="10" width="28" height="20" fill="#191B1D"/>
+  <rect id="base-top" x="2" y="9" width="28" height="1" fill="#2F3236"/>
+  <rect id="base-bottom" x="2" y="30" width="28" height="1" fill="#2F3236"/>
+  <rect id="base-left" x="1" y="10" width="1" height="20" fill="#2F3236"/>
+  <rect id="base-right" x="30" y="10" width="1" height="20" fill="#2F3236"/>
+  <rect id="base-topleft" x="1" y="9" width="1" height="1" fill="#2F3236"/>
+  <rect id="base-topright" x="30" y="9" width="1" height="1" fill="#2F3236"/>
+  <rect id="base-bottomleft" x="1" y="30" width="1" height="1" fill="#2F3236"/>
+  <rect id="base-bottomright" x="30" y="30" width="1" height="1" fill="#2F3236"/>
+  <rect id="base-hint-top-margin" x="15" y="10" width="2" height="6" fill="none"/>
+  <rect id="base-hint-bottom-margin" x="15" y="24" width="2" height="6" fill="none"/>
+  <rect id="base-hint-left-margin" x="2" y="19" width="8" height="2" fill="none"/>
+  <rect id="base-hint-right-margin" x="22" y="19" width="8" height="2" fill="none"/>
+
+  <!-- hover -->
+  <rect id="hover-center" x="42" y="10" width="28" height="20" fill="#202326"/>
+  <rect id="hover-top" x="42" y="9" width="28" height="1" fill="#3D4147"/>
+  <rect id="hover-bottom" x="42" y="30" width="28" height="1" fill="#3D4147"/>
+  <rect id="hover-left" x="41" y="10" width="1" height="20" fill="#3D4147"/>
+  <rect id="hover-right" x="70" y="10" width="1" height="20" fill="#3D4147"/>
+  <rect id="hover-topleft" x="41" y="9" width="1" height="1" fill="#3D4147"/>
+  <rect id="hover-topright" x="70" y="9" width="1" height="1" fill="#3D4147"/>
+  <rect id="hover-bottomleft" x="41" y="30" width="1" height="1" fill="#3D4147"/>
+  <rect id="hover-bottomright" x="70" y="30" width="1" height="1" fill="#3D4147"/>
+  <rect id="hover-hint-top-margin" x="55" y="10" width="2" height="6" fill="none"/>
+  <rect id="hover-hint-bottom-margin" x="55" y="24" width="2" height="6" fill="none"/>
+  <rect id="hover-hint-left-margin" x="42" y="19" width="8" height="2" fill="none"/>
+  <rect id="hover-hint-right-margin" x="62" y="19" width="8" height="2" fill="none"/>
+
+  <!-- focus -->
+  <rect id="focus-center" x="2" y="50" width="28" height="20" fill="none"/>
+  <rect id="focus-top" x="2" y="49" width="28" height="1" fill="#FF6200"/>
+  <rect id="focus-bottom" x="2" y="70" width="28" height="1" fill="#FF6200"/>
+  <rect id="focus-left" x="1" y="50" width="1" height="20" fill="#FF6200"/>
+  <rect id="focus-right" x="30" y="50" width="1" height="20" fill="#FF6200"/>
+  <rect id="focus-topleft" x="1" y="49" width="1" height="1" fill="#FF6200"/>
+  <rect id="focus-topright" x="30" y="49" width="1" height="1" fill="#FF6200"/>
+  <rect id="focus-bottomleft" x="1" y="70" width="1" height="1" fill="#FF6200"/>
+  <rect id="focus-bottomright" x="30" y="70" width="1" height="1" fill="#FF6200"/>
+  <rect id="focus-hint-top-margin" x="15" y="50" width="2" height="6" fill="none"/>
+  <rect id="focus-hint-bottom-margin" x="15" y="64" width="2" height="6" fill="none"/>
+  <rect id="focus-hint-left-margin" x="2" y="59" width="8" height="2" fill="none"/>
+  <rect id="focus-hint-right-margin" x="22" y="59" width="8" height="2" fill="none"/>
+
+  <!-- focusframe -->
+  <rect id="focusframe-center" x="42" y="50" width="28" height="20" fill="none"/>
+  <rect id="focusframe-top" x="42" y="49" width="28" height="1" fill="#FF6200"/>
+  <rect id="focusframe-bottom" x="42" y="70" width="28" height="1" fill="#FF6200"/>
+  <rect id="focusframe-left" x="41" y="50" width="1" height="20" fill="#FF6200"/>
+  <rect id="focusframe-right" x="70" y="50" width="1" height="20" fill="#FF6200"/>
+  <rect id="focusframe-topleft" x="41" y="49" width="1" height="1" fill="#FF6200"/>
+  <rect id="focusframe-topright" x="70" y="49" width="1" height="1" fill="#FF6200"/>
+  <rect id="focusframe-bottomleft" x="41" y="70" width="1" height="1" fill="#FF6200"/>
+  <rect id="focusframe-bottomright" x="70" y="70" width="1" height="1" fill="#FF6200"/>
+  <rect id="focusframe-hint-top-margin" x="55" y="50" width="2" height="6" fill="none"/>
+  <rect id="focusframe-hint-bottom-margin" x="55" y="64" width="2" height="6" fill="none"/>
+  <rect id="focusframe-hint-left-margin" x="42" y="59" width="8" height="2" fill="none"/>
+  <rect id="focusframe-hint-right-margin" x="62" y="59" width="8" height="2" fill="none"/>
+</svg>

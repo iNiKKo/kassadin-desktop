@@ -1,0 +1,12 @@
+{
+    "KPackageStructure": "Plasma/LookAndFeel",
+    "KPlugin": {
+        "Authors": [{ "Name": "nick" }],
+        "Description": "KASSADIN Graphic Realism Look and Feel (Segmented OSD, Lock, Shell)",
+        "Id": "org.kassadin.desktop",
+        "License": "MIT",
+        "Name": "Kassadin",
+        "Version": "0.1"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0"
+}

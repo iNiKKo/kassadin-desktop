@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <rect id="hint-tile-center" x="0" y="0" width="2" height="2" fill="none"/>
+
+  <!-- normal (transparent) -->
+  <rect id="normal-center" x="2" y="10" width="28" height="20" fill="none"/>
+  <rect id="normal-top" x="2" y="9" width="28" height="1" fill="none"/>
+  <rect id="normal-bottom" x="2" y="30" width="28" height="1" fill="none"/>
+  <rect id="normal-left" x="1" y="10" width="1" height="20" fill="none"/>
+  <rect id="normal-right" x="30" y="10" width="1" height="20" fill="none"/>
+  <rect id="normal-topleft" x="1" y="9" width="1" height="1" fill="none"/>
+  <rect id="normal-topright" x="30" y="9" width="1" height="1" fill="none"/>
+  <rect id="normal-bottomleft" x="1" y="30" width="1" height="1" fill="none"/>
+  <rect id="normal-bottomright" x="30" y="30" width="1" height="1" fill="none"/>
+
+  <!-- hover -->
+  <rect id="hover-center" x="42" y="10" width="28" height="20" fill="#191B1D"/>
+  <rect id="hover-top" x="42" y="9" width="28" height="1" fill="#2F3236"/>
+  <rect id="hover-bottom" x="42" y="30" width="28" height="1" fill="#2F3236"/>
+  <rect id="hover-left" x="41" y="10" width="1" height="20" fill="#2F3236"/>
+  <rect id="hover-right" x="70" y="10" width="1" height="20" fill="#2F3236"/>
+  <rect id="hover-topleft" x="41" y="9" width="1" height="1" fill="#2F3236"/>
+  <rect id="hover-topright" x="70" y="9" width="1" height="1" fill="#2F3236"/>
+  <rect id="hover-bottomleft" x="41" y="30" width="1" height="1" fill="#2F3236"/>
+  <rect id="hover-bottomright" x="70" y="30" width="1" height="1" fill="#2F3236"/>
+
+  <!-- selected (Signal Orange left bar + hairline) -->
+  <rect id="selected-center" x="3" y="50" width="27" height="20" fill="#202326"/>
+  <rect id="selected-top" x="3" y="49" width="27" height="1" fill="#2F3236"/>
+  <rect id="selected-bottom" x="3" y="70" width="27" height="1" fill="#2F3236"/>
+  <rect id="selected-left" x="1" y="50" width="2" height="20" fill="#FF6200"/>
+  <rect id="selected-right" x="30" y="50" width="1" height="20" fill="#2F3236"/>
+  <rect id="selected-topleft" x="1" y="49" width="2" height="1" fill="#FF6200"/>
+  <rect id="selected-topright" x="30" y="49" width="1" height="1" fill="#2F3236"/>
+  <rect id="selected-bottomleft" x="1" y="70" width="2" height="1" fill="#FF6200"/>
+  <rect id="selected-bottomright" x="30" y="70" width="1" height="1" fill="#2F3236"/>
+
+  <!-- selected+hover -->
+  <rect id="selected+hover-center" x="43" y="50" width="27" height="20" fill="#25282C"/>
+  <rect id="selected+hover-top" x="43" y="49" width="27" height="1" fill="#FF6200"/>
+  <rect id="selected+hover-bottom" x="43" y="70" width="27" height="1" fill="#FF6200"/>
+  <rect id="selected+hover-left" x="41" y="50" width="2" height="20" fill="#FF6200"/>
+  <rect id="selected+hover-right" x="70" y="50" width="1" height="20" fill="#FF6200"/>
+  <rect id="selected+hover-topleft" x="41" y="49" width="2" height="1" fill="#FF6200"/>
+  <rect id="selected+hover-topright" x="70" y="49" width="1" height="1" fill="#FF6200"/>
+  <rect id="selected+hover-bottomleft" x="41" y="70" width="2" height="1" fill="#FF6200"/>
+  <rect id="selected+hover-bottomright" x="70" y="70" width="1" height="1" fill="#FF6200"/>
+</svg>

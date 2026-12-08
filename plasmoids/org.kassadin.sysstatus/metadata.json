@@ -1,0 +1,14 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Authors": [{ "Name": "nick" }],
+        "Category": "System Information",
+        "Description": "KASSADIN Graphic Realism system updates, disk threshold, and systemd health HUD",
+        "Icon": "system-software-update",
+        "Id": "org.kassadin.sysstatus",
+        "License": "MIT",
+        "Name": "Kassadin Sys Status",
+        "Version": "0.1"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0"
+}

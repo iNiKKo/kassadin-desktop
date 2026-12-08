@@ -1,0 +1,33 @@
+QMenu {
+    background-color: #151719;
+    color: #D6D8D2;
+    border: 1px solid #4A4E54;
+    border-radius: 0px;
+    padding: 4px 0px;
+}
+QMenu::item {
+    padding: 6px 24px 6px 14px;
+    background: transparent;
+    border-left: 2px solid transparent;
+}
+QMenu::item:selected {
+    background-color: #202326;
+    color: #FFFFFF;
+    border-left: 2px solid #FF6200;
+}
+QMenu::item:disabled {
+    color: #7C8288;
+}
+QMenu::separator {
+    height: 1px;
+    background: #2F3236;
+    margin: 4px 8px;
+}
+
+QToolTip {
+    background-color: #191B1D;
+    color: #D6D8D2;
+    border: 1px solid #FF6200;
+    border-radius: 0px;
+    padding: 4px 8px;
+}

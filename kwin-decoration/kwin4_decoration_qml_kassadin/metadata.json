@@ -1,0 +1,11 @@
+{
+    "KPackageStructure": "KWin/Decoration",
+    "KPlugin": {
+        "Authors": [{ "Name": "nick" }],
+        "Description": "KASSADIN 1px sharp-corner industrial frame",
+        "Id": "kwin4_decoration_qml_kassadin",
+        "License": "MIT",
+        "Name": "Kassadin Frame"
+    },
+    "X-KWin-Config-TranslationDomain": "aurorae"
+}

@@ -1,0 +1,44 @@
+{
+  "$schema": "https://github.com/fastfetch-cli/fastfetch/raw/dev/doc/json_schema.json",
+  "logo": {
+    "type": "file",
+    "source": "~/.config/fastfetch/logo.txt",
+    "color": {
+      "1": "38;2;214;216;210",
+      "2": "38;2;224;90;0"
+    },
+    "padding": {
+      "top": 1,
+      "left": 1,
+      "right": 3
+    }
+  },
+  "display": {
+    "separator": "  ",
+    "key": {
+      "width": 8
+    },
+    "color": {
+      "keys": "38;2;224;90;0",
+      "title": "38;2;214;216;210"
+    }
+  },
+  "modules": [
+    "title",
+    { "type": "separator", "string": "─" },
+    { "type": "os", "key": "OS" },
+    { "type": "kernel", "key": "KERNEL" },
+    { "type": "bios", "key": "BIOS" },
+    { "type": "de", "key": "DE" },
+    { "type": "shell", "key": "SHELL" },
+    { "type": "cpu", "key": "CPU" },
+    { "type": "gpu", "key": "GPU" },
+    { "type": "memory", "key": "MEM" },
+    { "type": "physicalmemory", "key": "RAM" },
+    { "type": "disk", "key": "DISK" },
+    { "type": "localip", "key": "IP" },
+    { "type": "dns", "key": "DNS" },
+    { "type": "packages", "key": "PKGS" },
+    { "type": "uptime", "key": "UPTIME" }
+  ]
+}

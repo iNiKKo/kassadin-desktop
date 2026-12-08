@@ -1,0 +1,17 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Authors": [{ "Name": "nick" }],
+        "Category": "Application Launchers",
+        "Description": "KASSADIN centered Spotlight-style command and app launcher",
+        "Icon": "system-search",
+        "Id": "org.kassadin.launcher",
+        "License": "MIT",
+        "Name": "Kassadin Query",
+        "Version": "0.1"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0",
+    "X-Plasma-Provides": [
+        "org.kde.plasma.launchermenu"
+    ]
+}

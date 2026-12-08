@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none">
+  <!-- Bold geometric wolf head inside LibreWolf cyan frame -->
+  <circle cx="12" cy="12" r="10.2" stroke="#4BA3E3" stroke-width="2"/>
+  <path d="M6.5 5.5L9.5 9.5H14.5L17.5 5.5L18.5 12.5L12 19.5L5.5 12.5L6.5 5.5Z" fill="#D6D8D2"/>
+  <path d="M9.5 13.5L12 16.5L14.5 13.5H9.5Z" fill="#4BA3E3"/>
+</svg>

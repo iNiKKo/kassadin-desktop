@@ -1,0 +1,5 @@
+<!DOCTYPE gui SYSTEM "kpartgui.dtd">
+<gui name="konsole" version="999">
+  <ToolBar name="mainToolBar" hidden="true"/>
+  <ToolBar name="sessionToolbar" hidden="true"/>
+</gui>

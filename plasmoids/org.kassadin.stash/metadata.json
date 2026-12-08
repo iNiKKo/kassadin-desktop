@@ -1,0 +1,14 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Authors": [{ "Name": "nick" }],
+        "Category": "Utilities",
+        "Description": "KASSADIN collapsible desktop file/folder group stash",
+        "Icon": "folder",
+        "Id": "org.kassadin.stash",
+        "License": "MIT",
+        "Name": "Kassadin Stash",
+        "Version": "0.1"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0"
+}

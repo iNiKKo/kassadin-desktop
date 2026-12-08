@@ -1,0 +1,8 @@
+[kdeglobals][KDE]
+widgetStyle=Breeze
+
+[kdeglobals][General]
+ColorScheme=KassadinQuiet
+
+[plasmarc][Theme]
+name=kassadin

@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="2560" height="1440" viewBox="0 0 2560 1440">
+  <defs>
+    <pattern id="subgrid" width="32" height="32" patternUnits="userSpaceOnUse">
+      <path d="M 32 0 L 0 0 0 32" fill="none" stroke="#D6D8D2" stroke-opacity="0.014" stroke-width="1"/>
+    </pattern>
+    <pattern id="maingrid" width="128" height="128" patternUnits="userSpaceOnUse">
+      <rect width="128" height="128" fill="url(#subgrid)"/>
+      <path d="M 128 0 L 0 0 0 128" fill="none" stroke="#D6D8D2" stroke-opacity="0.045" stroke-width="1"/>
+    </pattern>
+    <g id="crosshair" stroke="#D6D8D2" stroke-opacity="0.30" stroke-width="2">
+      <line x1="-12" y1="0" x2="12" y2="0"/>
+      <line x1="0" y1="-12" x2="0" y2="12"/>
+    </g>
+  </defs>
+
+  <!-- Obsidian Base -->
+  <rect width="2560" height="1440" fill="#121314"/>
+  <!-- Architectural Grid -->
+  <rect width="2560" height="1440" fill="url(#maingrid)"/>
+
+  <!-- Perimeter Registration Marks -->
+  <use href="#crosshair" x="128" y="88"/>
+  <use href="#crosshair" x="2496" y="88"/>
+  <use href="#crosshair" x="128" y="1376"/>
+  <use href="#crosshair" x="1280" y="1376"/>
+
+  <!-- Subtle Corner Brackets -->
+  <path d="M 96 72 L 96 52 L 116 52" fill="none" stroke="#D6D8D2" stroke-opacity="0.14" stroke-width="1.5"/>
+  <path d="M 2512 72 L 2512 52 L 2492 52" fill="none" stroke="#D6D8D2" stroke-opacity="0.14" stroke-width="1.5"/>
+</svg>

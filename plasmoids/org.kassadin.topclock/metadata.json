@@ -1,0 +1,14 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Authors": [{ "Name": "nick" }],
+        "Category": "Date and Time",
+        "Description": "KASSADIN inline Chakra Petch clock and date for top telemetry bar",
+        "Icon": "clock",
+        "Id": "org.kassadin.topclock",
+        "License": "MIT",
+        "Name": "Kassadin Top Clock",
+        "Version": "0.1"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0"
+}

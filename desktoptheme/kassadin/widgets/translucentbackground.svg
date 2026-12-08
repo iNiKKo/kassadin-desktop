@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <rect id="hint-tile-center" x="0" y="0" width="2" height="2" fill="none"/>
+  <rect id="center" x="10" y="10" width="44" height="44" fill="#FF6200" fill-opacity="0.18"/>
+  <rect id="top" x="10" y="8" width="44" height="2" fill="#FF6200"/>
+  <rect id="bottom" x="10" y="54" width="44" height="2" fill="#FF6200"/>
+  <rect id="left" x="8" y="10" width="2" height="44" fill="#FF6200"/>
+  <rect id="right" x="54" y="10" width="2" height="44" fill="#FF6200"/>
+  <rect id="topleft" x="8" y="8" width="2" height="2" fill="#FF6200"/>
+  <rect id="topright" x="54" y="8" width="2" height="2" fill="#FF6200"/>
+  <rect id="bottomleft" x="8" y="54" width="2" height="2" fill="#FF6200"/>
+  <rect id="bottomright" x="54" y="54" width="2" height="2" fill="#FF6200"/>
+</svg>

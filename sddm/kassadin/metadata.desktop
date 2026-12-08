@@ -1,0 +1,11 @@
+[SddmGreeterTheme]
+Name=Kassadin
+Description=KASSADIN Graphic Realism Split Charcoal & Signal Orange SDDM Theme
+Author=nick
+Copyright=(c) 2026 nick
+License=MIT
+Type=sddm-theme
+Version=0.1
+MainScript=Main.qml
+ConfigFile=theme.conf
+QtVersion=6

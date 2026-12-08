@@ -1,0 +1,12 @@
+{
+    "KPackageStructure": "Plasma/Theme",
+    "KPlugin": {
+        "Authors": [{ "Name": "nick" }],
+        "Description": "KASSADIN sharp 0px-radius Obsidian desktop theme",
+        "Id": "kassadin",
+        "License": "MIT",
+        "Name": "Kassadin"
+    },
+    "X-Plasma-API": "5.0",
+    "inherits": "breeze-dark"
+}

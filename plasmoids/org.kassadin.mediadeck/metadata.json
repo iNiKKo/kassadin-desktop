@@ -1,0 +1,14 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Authors": [{ "Name": "nick" }],
+        "Category": "Multimedia",
+        "Description": "KASSADIN Graphic Realism MPRIS media deck and quick audio sink switcher",
+        "Icon": "media-playback-start",
+        "Id": "org.kassadin.mediadeck",
+        "License": "MIT",
+        "Name": "Kassadin Media Deck",
+        "Version": "0.1"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0"
+}
