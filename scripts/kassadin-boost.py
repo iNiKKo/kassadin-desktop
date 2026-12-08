@@ -4,6 +4,7 @@ import glob
 import json
 import os
 import re
+import shutil
 import signal
 import subprocess
 import sys
@@ -291,14 +292,16 @@ def apply_boost(pid, name, mode, bt_mode):
         save_state(st)
 
     run(["powerprofilesctl", "set", "performance"])
-    gamemode_ctl(pid, register=True)
+    if pid > 0:
+        gamemode_ctl(pid, register=True)
     apply_root(True)
 
     if mode == "balanced":
         kwrite("Compositing", "LatencyPolicy", "Low")
         kwrite("Compositing", "AllowTearing", "true")
         run(["qdbus6", "org.kde.KWin", "/KWin", "reconfigure"])
-        prioritize_target(pid, nice_val=-8, io_class="2", io_level="0")
+        if pid > 0:
+            prioritize_target(pid, nice_val=-8, io_class="2", io_level="0")
     else:
         # ultra or comp
         kwrite("Compositing", "LatencyPolicy", "ExtremelyLow")
@@ -309,11 +312,12 @@ def apply_boost(pid, name, mode, bt_mode):
         run(["balooctl6", "suspend"])
         for u in st.get("paused_units", []):
             run(["systemctl", "--user", "stop", u])
-        tpids = get_process_tree(pid) if pid_alive(pid) else set()
-        prioritize_target(pid, nice_val=-15, io_class="1", io_level="0")
-        throttle_background(tpids, enable=True)
+        if pid > 0:
+            tpids = get_process_tree(pid) if pid_alive(pid) else set()
+            prioritize_target(pid, nice_val=-15, io_class="1", io_level="0")
+            throttle_background(tpids, enable=True)
 
-    if mode == "comp":
+    if mode in ("ultra", "comp"):
         run(["pw-metadata", "-n", "settings", "0", "clock.force-quantum", "128"])
 
     bt_card, bt_prof, profiles = get_bt_info()
@@ -395,12 +399,14 @@ def watch_loop(pid, name, mode, bt_mode):
 
     apply_boost(pid, name, mode, bt_mode)
 
-    # Poll until the target game PID exits, then auto-restore defaults
+    # Poll until the target game PID exits (or until stopped if system-wide)
     tick = 0
-    while pid_alive(pid):
+    while True:
+        if pid > 0 and not pid_alive(pid):
+            break
         time.sleep(2)
         tick += 1
-        if tick % 5 == 0 and mode in ("ultra", "comp"):
+        if pid > 0 and tick % 5 == 0 and mode in ("ultra", "comp"):
             prioritize_target(pid, nice_val=-15, io_class="1", io_level="0")
 
     inhibit_proc.terminate()
@@ -408,11 +414,11 @@ def watch_loop(pid, name, mode, bt_mode):
 
 
 def start_watcher(pid, name, mode, bt_mode):
-    if pid <= 0:
+    if pid <= 0 and name and name != "SYSTEM":
         pid = resolve_pid_by_name(name)
     if pid <= 0:
-        print(json.dumps(get_status()))
-        return
+        pid = 0
+        name = "SYSTEM"
     # Stop any previous watcher cleanly
     if get_status()["active"]:
         stop_boost()
@@ -422,7 +428,7 @@ def start_watcher(pid, name, mode, bt_mode):
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
     )
-    time.sleep(0.35)
+    time.sleep(0.8)
     print(json.dumps(get_status()))
 
 
@@ -443,6 +449,13 @@ def apply_root(enable=True):
         try:
             with open(p, "w") as f:
                 f.write("1\n" if enable else "0\n")
+        except Exception:
+            pass
+    epp = "performance" if enable else "balance_performance"
+    for p in glob.glob("/sys/devices/system/cpu/cpu*/cpufreq/energy_performance_preference"):
+        try:
+            with open(p, "w") as f:
+                f.write(epp + "\n")
         except Exception:
             pass
     # Also ensure permanent sysctl defaults are active right now

@@ -780,7 +780,7 @@ PlasmoidItem {
                         }
                         Item { Layout.fillWidth: true }
                         Text {
-                            text: root.boostActive ? ("LOCKED: PID " + root.activeTargetPid) : "AUTO-RESTORE ON EXIT"
+                            text: root.boostActive ? (root.activeTargetPid > 0 ? ("LOCKED: PID " + root.activeTargetPid) : "SYSTEM BOOST ACTIVE") : (root.selWinName ? "AUTO-RESTORE ON EXIT" : "SYSTEM-WIDE / OPTIONAL TARGET")
                             font.family: "IBM Plex Mono"
                             font.pixelSize: 9
                             font.weight: Font.Bold
@@ -804,8 +804,8 @@ PlasmoidItem {
                             }
                             Text {
                                 Layout.fillWidth: true; elide: Text.ElideRight
-                                text: root.boostActive ? (root.activeTargetName || "ACTIVE").toUpperCase()
-                                    : (root.selWinName ? root.selWinName.toUpperCase() : "SELECT GAME WINDOW...")
+                                text: root.boostActive ? (root.activeTargetName || "SYSTEM").toUpperCase()
+                                    : (root.selWinName ? root.selWinName.toUpperCase() : "OPTIONAL: TARGET WINDOW...")
                                 font.family: "Chakra Petch"; font.pixelSize: 11
                                 color: (root.selWinName || root.boostActive) ? "#D6D8D2" : "#7A7E78"
                             }
@@ -902,9 +902,8 @@ PlasmoidItem {
                         Rectangle {
                             Layout.fillWidth: true
                             height: 26
-                            opacity: (root.boostActive || root.selWinName.length > 0) ? 1.0 : 0.45
-                            color: root.boostActive ? "#FF6200" : (bstMa.containsMouse && root.selWinName.length > 0 ? "#222427" : "#121315")
-                            border.color: root.boostActive || (bstMa.containsMouse && root.selWinName.length > 0) ? "#FF6200" : "#2F3236"
+                            color: root.boostActive ? "#FF6200" : (bstMa.containsMouse ? "#222427" : "#121315")
+                            border.color: root.boostActive || bstMa.containsMouse ? "#FF6200" : "#2F3236"
                             Text {
                                 anchors.centerIn: parent
                                 text: root.boostActive ? "STOP & RESTORE DEFAULTS" : "START GAME BOOST"
@@ -919,9 +918,10 @@ PlasmoidItem {
                                 onClicked: {
                                     if (root.boostActive) {
                                         exec.run("python3 \"" + root.boostScript + "\" off")
-                                    } else if (root.selWinName.length > 0) {
-                                        var safeName = root.selWinName.replace(/"/g, "")
-                                        exec.run("python3 \"" + root.boostScript + "\" start " + root.selWinPid + " \"" + safeName + "\" ultra " + root.btMode)
+                                    } else {
+                                        var safeName = (root.selWinName || "SYSTEM").replace(/"/g, "")
+                                        var targetPid = root.selWinName.length > 0 ? root.selWinPid : 0
+                                        exec.run("python3 \"" + root.boostScript + "\" start " + targetPid + " \"" + safeName + "\" ultra " + root.btMode)
                                     }
                                 }
                             }
