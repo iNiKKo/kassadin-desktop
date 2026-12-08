@@ -302,7 +302,11 @@ def apply_modules(selected_ids, manage_plasma=True):
                     run(["kwriteconfig6", "--file", os.path.join(CFG_DIR, "kwinrc"), "--group", "Plugins", "--key", "kassadin-smart-nudgeEnabled", "true" if en else "false"])
                     run(["kwriteconfig6", "--file", os.path.join(CFG_DIR, "kwinrc"), "--group", "KDE", "--key", "AnimationDurationFactor", "0.25" if en else "1"])
                 if shutil.which("qdbus6"):
+                    if not en:
+                        run(["qdbus6", "org.kde.KWin", "/Scripting", "org.kde.kwin.Scripting.unloadScript", "kassadin-smart-nudge"])
                     run(["qdbus6", "org.kde.KWin", "/KWin", "reconfigure"])
+                    if en:
+                        run(["qdbus6", "org.kde.KWin", "/Scripting", "org.kde.kwin.Scripting.start"])
             elif mid == "konsole-fastfetch":
                 dst = os.path.join(CFG_DIR, "fastfetch/config.jsonc")
                 if en:
@@ -527,6 +531,7 @@ def restore_defaults():
             run(["kwriteconfig6", "--file", os.path.join(CFG_DIR, "kwinrc"), "--group", "KDE", "--key", "AnimationDurationFactor", "--delete"])
 
     if shutil.which("qdbus6"):
+        run(["qdbus6", "org.kde.KWin", "/Scripting", "org.kde.kwin.Scripting.unloadScript", "kassadin-smart-nudge"])
         run(["qdbus6", "org.kde.KWin", "/KWin", "reconfigure"])
     if shutil.which("kbuildsycoca6"):
         run(["kbuildsycoca6"])
