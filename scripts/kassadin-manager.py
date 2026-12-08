@@ -142,6 +142,10 @@ def is_installed(mid):
 
 
 def ensure_link(src, dst):
+    if os.path.abspath(src) == os.path.abspath(dst):
+        return
+    if os.path.exists(dst) and os.path.realpath(src) == os.path.realpath(dst):
+        return
     os.makedirs(os.path.dirname(dst), exist_ok=True)
     if os.path.islink(dst) or os.path.exists(dst):
         if os.path.islink(dst):
