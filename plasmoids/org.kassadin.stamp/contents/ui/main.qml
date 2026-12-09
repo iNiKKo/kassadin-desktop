@@ -8,12 +8,14 @@ PlasmoidItem {
     id: root
     Plasmoid.backgroundHints: PlasmaCore.Types.NoBackground
 
-    implicitWidth: 380
+    implicitWidth: 368
     implicitHeight: 56
-    Layout.minimumWidth: 320
-    Layout.preferredWidth: 380
-    Layout.minimumHeight: 48
+    Layout.minimumWidth: 368
+    Layout.preferredWidth: 368
+    Layout.maximumWidth: 368
+    Layout.minimumHeight: 56
     Layout.preferredHeight: 56
+    Layout.maximumHeight: 56
 
     property string kernelVer: "LOADING..."
 
@@ -36,10 +38,13 @@ PlasmoidItem {
 
     RowLayout {
         anchors.right: parent.right
-        anchors.verticalCenter: parent.verticalCenter
-        spacing: 14
+        anchors.rightMargin: 36
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: 14
+        spacing: 12
 
         ColumnLayout {
+            id: textCol
             Layout.alignment: Qt.AlignVCenter | Qt.AlignRight
             spacing: 2
 
@@ -66,19 +71,24 @@ PlasmoidItem {
         }
 
         Item {
-            Layout.preferredWidth: 42
-            Layout.preferredHeight: 42
+            readonly property real boxH: Math.max(24, textCol.height - 6)
+            Layout.preferredWidth: Math.round(boxH * (16 / 22))
+            Layout.preferredHeight: boxH
             Layout.alignment: Qt.AlignVCenter
 
             Canvas {
                 anchors.fill: parent
+                onWidthChanged: requestPaint()
+                onHeightChanged: requestPaint()
                 onPaint: {
                     var ctx = getContext("2d")
                     ctx.clearRect(0, 0, width, height)
                     ctx.save()
-                    ctx.scale(1.75, 1.75)
+                    var s = height / 22.0
+                    ctx.scale(s, s)
+                    ctx.translate(-4, -2)
                     ctx.fillStyle = "#D6D8D2"
-                    ctx.globalAlpha = 0.20
+                    ctx.globalAlpha = 0.25
 
                     ctx.beginPath()
                     ctx.moveTo(4, 4); ctx.lineTo(8, 2); ctx.lineTo(8, 20); ctx.lineTo(4, 22); ctx.closePath(); ctx.fill()

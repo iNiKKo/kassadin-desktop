@@ -274,15 +274,16 @@ def main():
     if len(sys.argv) < 2:
         sys.exit(1)
     action = sys.argv[1]
+    term_sh = os.path.join(os.path.dirname(os.path.abspath(__file__)), "kassadin-term.sh")
     if action == "list":
         list_apps()
     elif action == "uninstall" and len(sys.argv) >= 3:
         query = " ".join(sys.argv[2:])
         _, cmd = resolve_uninstall(query)
-        subprocess.Popen(["konsole", "-e", "bash", "-c", cmd])
+        subprocess.Popen([term_sh, cmd])
     elif action == "uninstall-batch" and len(sys.argv) >= 3:
         cmd = build_batch_cmd(sys.argv[2:])
-        subprocess.Popen(["konsole", "-e", "bash", "-c", cmd])
+        subprocess.Popen([term_sh, cmd])
 
 
 if __name__ == "__main__":

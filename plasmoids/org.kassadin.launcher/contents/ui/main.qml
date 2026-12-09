@@ -187,6 +187,7 @@ PlasmoidItem {
 
             ColumnLayout {
                 anchors.fill: parent
+                anchors.margins: 1
                 spacing: 0
 
                 Rectangle {
@@ -199,11 +200,9 @@ PlasmoidItem {
                         anchors.rightMargin: 12
                         spacing: 8
                         Rectangle {
-                            color: root.mode === "query" ? "#FF6200" : "#121314"
-                            border.width: 1
-                            border.color: root.mode === "query" ? "#FF6200" : "#2F3236"
-                            implicitWidth: qTag.implicitWidth + 12
-                            implicitHeight: 20
+                            color: root.mode === "query" ? "#FF6200" : "#25282C"
+                            implicitWidth: qTag.implicitWidth + 14
+                            implicitHeight: 22
                             Text {
                                 id: qTag
                                 anchors.centerIn: parent
@@ -212,7 +211,7 @@ PlasmoidItem {
                                 font.pixelSize: 10
                                 font.weight: Font.Bold
                                 font.letterSpacing: 1.2
-                                color: root.mode === "query" ? "#121314" : "#A3A8AD"
+                                color: root.mode === "query" ? "#121314" : "#D6D8D2"
                             }
                             MouseArea {
                                 anchors.fill: parent
@@ -221,11 +220,9 @@ PlasmoidItem {
                             }
                         }
                         Rectangle {
-                            color: root.mode === "apps" ? "#FF6200" : "#121314"
-                            border.width: 1
-                            border.color: root.mode === "apps" ? "#FF6200" : "#2F3236"
-                            implicitWidth: aTag.implicitWidth + 12
-                            implicitHeight: 20
+                            color: root.mode === "apps" ? "#FF6200" : "#25282C"
+                            implicitWidth: aTag.implicitWidth + 14
+                            implicitHeight: 22
                             Text {
                                 id: aTag
                                 anchors.centerIn: parent
@@ -234,7 +231,7 @@ PlasmoidItem {
                                 font.pixelSize: 10
                                 font.weight: Font.Bold
                                 font.letterSpacing: 1.2
-                                color: root.mode === "apps" ? "#121314" : "#A3A8AD"
+                                color: root.mode === "apps" ? "#121314" : "#D6D8D2"
                             }
                             MouseArea {
                                 anchors.fill: parent
@@ -471,9 +468,7 @@ PlasmoidItem {
                                 }
                             }
                             Rectangle {
-                                color: unMa.containsMouse ? "#FF6200" : "#1B1D20"
-                                border.width: 1
-                                border.color: "#FF6200"
+                                color: unMa.containsMouse ? "#FF6200" : "#25282C"
                                 implicitWidth: unLbl.implicitWidth + 14
                                 implicitHeight: 24
                                 z: 2
@@ -485,7 +480,7 @@ PlasmoidItem {
                                     font.pixelSize: 10
                                     font.weight: Font.Bold
                                     font.letterSpacing: 1
-                                    color: unMa.containsMouse ? "#121314" : "#FF6200"
+                                    color: unMa.containsMouse ? "#121314" : "#D6D8D2"
                                 }
                                 MouseArea {
                                     id: unMa
@@ -533,14 +528,13 @@ PlasmoidItem {
                         }
                         Item { Layout.fillWidth: true }
                         Rectangle {
-                            color: "#121314"
-                            border.width: 1; border.color: "#2F3236"
+                            color: clrMa.containsMouse ? "#FF6200" : "#25282C"
                             implicitWidth: clrLbl.implicitWidth + 16; implicitHeight: 24
                             Text {
                                 id: clrLbl; anchors.centerIn: parent; text: "CLEAR"
-                                font.family: "IBM Plex Mono"; font.pixelSize: 10; color: "#A3A8AD"
+                                font.family: "Chakra Petch"; font.pixelSize: 10; font.weight: Font.Bold; color: clrMa.containsMouse ? "#121314" : "#D6D8D2"
                             }
-                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.clearSelection() }
+                            MouseArea { id: clrMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.clearSelection() }
                         }
                         Rectangle {
                             color: batchMa.containsMouse ? "#FF7B1A" : "#FF6200"

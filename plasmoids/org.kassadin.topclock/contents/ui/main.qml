@@ -116,13 +116,17 @@ PlasmoidItem {
         location: PlasmaCore.Types.Floating
         flags: Qt.Popup
         hideOnWindowDeactivate: true
+        backgroundHints: PlasmaCore.Dialog.NoBackground
         visible: false
         onVisibleChanged: if (visible) requestActivate()
         onActiveChanged: if (!active && visible) visible = false
 
-        mainItem: Item {
+        mainItem: Rectangle {
             width: 280
             height: calCol.implicitHeight + 20
+            color: "#121314"
+            border.width: 1
+            border.color: "#2F3236"
 
             Rectangle {
                 anchors.top: parent.top; anchors.left: parent.left; anchors.right: parent.right
@@ -139,10 +143,17 @@ PlasmoidItem {
                 RowLayout {
                     Layout.fillWidth: true
                     Rectangle {
-                        width: 22; height: 22; color: "transparent"; border.color: "#2F3236"
-                        Text { anchors.centerIn: parent; text: "◀"; font.pixelSize: 9; color: "#7A7E78" }
+                        width: 24; height: 22
+                        color: prevCalMa.containsMouse ? "#FF6200" : "#25282C"
+                        Text {
+                            anchors.centerIn: parent; text: "◀"; font.pixelSize: 9
+                            color: prevCalMa.containsMouse ? "#121314" : "#D6D8D2"
+                        }
                         MouseArea {
-                            anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                            id: prevCalMa
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
                             onClicked: {
                                 if (root.calMonth === 0) { root.calMonth = 11; root.calYear-- }
                                 else root.calMonth--
@@ -160,10 +171,17 @@ PlasmoidItem {
                         color: "#D6D8D2"
                     }
                     Rectangle {
-                        width: 22; height: 22; color: "transparent"; border.color: "#2F3236"
-                        Text { anchors.centerIn: parent; text: "▶"; font.pixelSize: 9; color: "#7A7E78" }
+                        width: 24; height: 22
+                        color: nextCalMa.containsMouse ? "#FF6200" : "#25282C"
+                        Text {
+                            anchors.centerIn: parent; text: "▶"; font.pixelSize: 9
+                            color: nextCalMa.containsMouse ? "#121314" : "#D6D8D2"
+                        }
                         MouseArea {
-                            anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                            id: nextCalMa
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
                             onClicked: {
                                 if (root.calMonth === 11) { root.calMonth = 0; root.calYear++ }
                                 else root.calMonth++
@@ -195,7 +213,6 @@ PlasmoidItem {
                             Layout.fillWidth: true
                             height: 26
                             color: modelData.today ? "#FF6200" : (modelData.day !== "" ? "#191B1E" : "transparent")
-                            border.color: modelData.today ? "#FF6200" : (modelData.day !== "" ? "#26292D" : "transparent")
                             Text {
                                 anchors.centerIn: parent
                                 text: modelData.day

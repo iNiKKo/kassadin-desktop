@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """KASSADIN Graphic Realism — Modular Control Center & Hardware-Portable Installer."""
 import argparse
+import glob
 import http.server
 import json
 import os
@@ -32,10 +33,11 @@ MODULES = [
     {"id": "plasmoid-mediadeck", "name": "MEDIA // DECK", "cat": "WIDGETS", "desc": "Auto-hiding MPRIS strip with progress hairline & sink switcher."},
     {"id": "plasmoid-notifications", "name": "Notifications & DND", "cat": "WIDGETS", "desc": "Top-right 0px floating toasts with Wayland zero-height crash guard."},
     {"id": "plasmoid-stash", "name": "Desktop Stash Folder", "cat": "WIDGETS", "desc": "Collapsible desktop file stash tile."},
+    {"id": "plasmoid-nodes", "name": "NODES // SSH & Remote", "cat": "WIDGETS", "desc": "Customizable SSH & Remote Desktop quick-launch nodes widget."},
     {"id": "plasmoid-stamp", "name": "Wallpaper Stamp", "cat": "WIDGETS", "desc": "Bottom-right architectural ARCH // PLASMA 6 & live kernel watermark."},
     {"id": "kwin-nudge", "name": "KWin Spatial Grid & Anim 0.25x", "cat": "SYSTEM", "desc": "2..N spatial window grid, edge docking, slot restore, 1-above-instant animations."},
     {"id": "pipewire-lowlat", "name": "PipeWire 256q + BT Guard", "cat": "SYSTEM", "desc": "Sets PipeWire default quantum to 256 (~5.3ms) & prevents BT call-mode drop."},
-    {"id": "game-boost", "name": "Game Target Boost + LatencyMon", "cat": "EXPERIMENTAL", "desc": "3-step window-targeted FPS/latency booster + eBPF LatencyMon tools in CTRL."},
+    {"id": "game-boost", "name": "Game Target Boost + LatencyMon", "cat": "EXPERIMENTAL", "desc": "Window-targeted FPS/latency booster + eBPF LatencyMon right-side HUD widget."},
 ]
 
 
@@ -175,6 +177,15 @@ def ensure_link(src, dst):
     os.symlink(src, dst)
 
 
+def copy_safe(src, dst):
+    if os.path.realpath(src) == os.path.realpath(dst):
+        return
+    os.makedirs(os.path.dirname(dst), exist_ok=True)
+    if os.path.islink(dst):
+        os.unlink(dst)
+    shutil.copy2(src, dst)
+
+
 def remove_path(dst):
     if os.path.islink(dst):
         os.unlink(dst)
@@ -208,6 +219,48 @@ def save_preinstall_backup():
             shutil.copy2(src, dst)
 
 
+def generate_wallpaper(w, h, out_path):
+    """Generate a resolution-native architectural grid SVG with symmetric 32px margins & exact 16px-snapped right rail."""
+    panel_l, panel_t = 46, 34
+    col_x = ((max(480, w) - 32 - 368 - panel_l) // 16) * 16
+    lx = panel_l + 32
+    rx = panel_l + col_x + 368 - 24
+    ty = panel_t + 32
+    by = max(300, h - 32)
+    mx = (lx + rx) // 2
+    svg = f"""<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}">
+  <defs>
+    <pattern id="subgrid" width="32" height="32" patternUnits="userSpaceOnUse">
+      <path d="M 32 0 L 0 0 0 32" fill="none" stroke="#D6D8D2" stroke-opacity="0.014" stroke-width="1"/>
+    </pattern>
+    <pattern id="maingrid" width="128" height="128" patternUnits="userSpaceOnUse">
+      <rect width="128" height="128" fill="url(#subgrid)"/>
+      <path d="M 128 0 L 0 0 0 128" fill="none" stroke="#D6D8D2" stroke-opacity="0.045" stroke-width="1"/>
+    </pattern>
+    <g id="crosshair" stroke="#D6D8D2" stroke-opacity="0.30" stroke-width="2">
+      <line x1="-10" y1="0" x2="10" y2="0"/>
+      <line x1="0" y1="-10" x2="0" y2="10"/>
+    </g>
+  </defs>
+  <rect width="{w}" height="{h}" fill="#121314"/>
+  <rect width="{w}" height="{h}" fill="url(#maingrid)"/>
+  <line x1="{rx}" y1="{ty}" x2="{rx}" y2="{by}" stroke="#D6D8D2" stroke-opacity="0.10" stroke-width="1"/>
+  <use href="#crosshair" x="{lx}" y="{ty}"/>
+  <use href="#crosshair" x="{rx}" y="{ty}"/>
+  <use href="#crosshair" x="{lx}" y="{by}"/>
+  <use href="#crosshair" x="{mx}" y="{by}"/>
+  <use href="#crosshair" x="{rx}" y="{by}"/>
+  <path d="M {lx} {ty + 20} L {lx} {ty} L {lx + 20} {ty}" fill="none" stroke="#D6D8D2" stroke-opacity="0.18" stroke-width="1.5"/>
+  <path d="M {rx} {ty + 20} L {rx} {ty} L {rx - 20} {ty}" fill="none" stroke="#D6D8D2" stroke-opacity="0.18" stroke-width="1.5"/>
+  <path d="M {lx} {by - 20} L {lx} {by} L {lx + 20} {by}" fill="none" stroke="#D6D8D2" stroke-opacity="0.18" stroke-width="1.5"/>
+  <path d="M {rx} {by - 20} L {rx} {by} L {rx - 20} {by}" fill="none" stroke="#D6D8D2" stroke-opacity="0.18" stroke-width="1.5"/>
+</svg>
+"""
+    os.makedirs(os.path.dirname(out_path), exist_ok=True)
+    with open(out_path, "w") as f:
+        f.write(svg)
+
+
 def apply_modules(selected_ids, manage_plasma=True):
     if selected_ids:
         save_preinstall_backup()
@@ -226,7 +279,7 @@ def apply_modules(selected_ids, manage_plasma=True):
                 dt_dst = os.path.join(DATA_DIR, "plasma/desktoptheme/kassadin")
                 if en:
                     os.makedirs(os.path.dirname(dst), exist_ok=True)
-                    shutil.copy2(os.path.join(REPO_DIR, "color-schemes/KassadinQuiet.colors"), dst)
+                    copy_safe(os.path.join(REPO_DIR, "color-schemes/KassadinQuiet.colors"), dst)
                     ensure_link(os.path.join(REPO_DIR, "desktoptheme/kassadin"), dt_dst)
                     r = run(["plasma-apply-colorscheme", "KassadinQuiet"])
                     if r.returncode != 0 and r.stderr.strip():
@@ -311,7 +364,7 @@ def apply_modules(selected_ids, manage_plasma=True):
                 dst = os.path.join(CFG_DIR, "fastfetch/config.jsonc")
                 if en:
                     os.makedirs(os.path.dirname(dst), exist_ok=True)
-                    shutil.copy2(os.path.join(REPO_DIR, "fastfetch/config.jsonc"), dst)
+                    copy_safe(os.path.join(REPO_DIR, "fastfetch/config.jsonc"), dst)
                 else:
                     remove_path(dst)
             elif mid == "pipewire-lowlat":
@@ -327,11 +380,14 @@ def apply_modules(selected_ids, manage_plasma=True):
                     remove_path(p2)
             elif mid == "game-boost":
                 flag = os.path.join(CFG_DIR, "kassadin-boost-enabled")
+                gb_dst = os.path.join(DATA_DIR, "plasma/plasmoids/org.kassadin.gameboost")
                 if en:
                     os.makedirs(CFG_DIR, exist_ok=True)
                     open(flag, "w").write("1\n")
+                    ensure_link(os.path.join(REPO_DIR, "plasmoids/org.kassadin.gameboost"), gb_dst)
                 else:
                     remove_path(flag)
+                    remove_path(gb_dst)
         except Exception as exc:
             ok = False
             detail = str(exc)
@@ -356,9 +412,18 @@ def apply_modules(selected_ids, manage_plasma=True):
             ("plasmoid-topclock", "org.kassadin.topclock"),
             ("plasmoid-notifications", "org.kassadin.notifications"),
         ] if m in sel]
-        want_desk = [p for m, p in [
-            ("plasmoid-telemetry", "org.kassadin.telemetry"),
-            ("plasmoid-sysstatus", "org.kassadin.sysstatus"),
+        right_mods = [name for mid, name in [
+            ("plasmoid-telemetry", "telemetry"),
+            ("plasmoid-sysstatus", "sysstatus"),
+            ("plasmoid-nodes", "nodes"),
+            ("game-boost", "gameboost"),
+        ] if mid in sel]
+        rh_dst = os.path.join(DATA_DIR, "plasma/plasmoids/org.kassadin.righthud")
+        if right_mods:
+            ensure_link(os.path.join(REPO_DIR, "plasmoids/org.kassadin.righthud"), rh_dst)
+        else:
+            remove_path(rh_dst)
+        want_desk = (["org.kassadin.righthud"] if right_mods else []) + [p for m, p in [
             ("plasmoid-stamp", "org.kassadin.stamp"),
             ("plasmoid-stash", "org.kassadin.stash"),
         ] if m in sel]
@@ -379,19 +444,29 @@ var g = screenGeometry(0);
 var wantLeft = {json.dumps(want_left)};
 var wantTop = {json.dumps(want_top)};
 var wantDesk = {json.dumps(want_desk)};
+var rightModsStr = {json.dumps(",".join(right_mods))};
 var diskStashes = {json.dumps(disk_stashes)};
 var savedRailPinned = "";
 var savedRailInit = false;
+var fallbackLaunchers = "";
 var existing = panels();
 for (var i = 0; i < existing.length; i++) {{
     var pws = existing[i].widgets();
     for (var j = 0; j < pws.length; j++) {{
         if (pws[j].type === "org.kassadin.rail") {{
             pws[j].currentConfigGroup = ["General"];
-            savedRailPinned = pws[j].readConfig("pinnedApps", "");
-            savedRailInit = String(pws[j].readConfig("pinnedInitialized", "false")).toLowerCase() === "true";
+            savedRailPinned = String(pws[j].readConfig("pinnedApps", "") || "");
+            savedRailInit = String(pws[j].readConfig("pinnedInitialized", "false")).toLowerCase() === "true" || savedRailPinned.length > 0;
+        }} else if (!fallbackLaunchers && (pws[j].type === "org.kde.plasma.icontasks" || pws[j].type === "org.kde.plasma.taskmanager")) {{
+            pws[j].currentConfigGroup = ["General"];
+            var fl = String(pws[j].readConfig("launchers", "") || "");
+            if (fl) fallbackLaunchers = fl;
         }}
     }}
+}}
+if (!savedRailInit && fallbackLaunchers) {{
+    savedRailPinned = fallbackLaunchers;
+    savedRailInit = true;
 }}
 if (wantLeft.length > 0 || wantTop.length > 0) {{
     for (var i = existing.length - 1; i >= 0; i--) {{
@@ -440,8 +515,20 @@ var d = desktops()[0];
 if (d) {{
     var keepStash = wantDesk.indexOf("org.kassadin.stash") !== -1;
     var activeStashIds = [];
+    var savedRightCfg = {{}};
+    var rightKeys = ["nodesJson", "metricOrder", "showCpu", "showMem", "showGpu", "showGpuTemp", "showGpu2", "showGpu2Temp", "showTemp", "showNet", "showDisk", "showUsb"];
     var dws = d.widgets();
     for (var i = dws.length - 1; i >= 0; i--) {{
+        if (dws[i].type === "org.kassadin.nodes" || dws[i].type === "org.kassadin.telemetry" || dws[i].type === "org.kassadin.righthud") {{
+            dws[i].currentConfigGroup = ["General"];
+            for (var rk = 0; rk < rightKeys.length; rk++) {{
+                var kname = rightKeys[rk];
+                var v = dws[i].readConfig(kname, "");
+                if (v !== "" && v !== undefined && v !== null) {{
+                    savedRightCfg[kname] = v;
+                }}
+            }}
+        }}
         if (dws[i].type === "org.kassadin.stash" && keepStash) {{
             dws[i].currentConfigGroup = ["General"];
             var fid = String(dws[i].readConfig("folderId", "") || ("stash_" + dws[i].id));
@@ -452,11 +539,14 @@ if (d) {{
             dws[i].remove();
         }}
     }}
+    var panelL = (wantLeft.length > 0) ? 46 : 0;
+    var panelT = (wantTop.length > 0) ? 34 : 0;
+    var colX = Math.max(32, Math.floor((g.width - 32 - 368 - panelL) / 16) * 16);
+    var stampY = Math.max(80, Math.floor((g.height - 32 - 56 - panelT) / 16) * 16);
     var pos = {{
-        "org.kassadin.telemetry": [Math.max(64, g.width - 472), 64, 352, 240],
-        "org.kassadin.sysstatus": [Math.max(64, g.width - 472), 320, 352, 420],
-        "org.kassadin.stamp":     [Math.max(64, g.width - 500), Math.max(80, g.height - 102), 380, 56],
-        "org.kassadin.stash":     [72, 48, 112, 80]
+        "org.kassadin.righthud":  [colX, 64, 368, 544],
+        "org.kassadin.stamp":     [colX, stampY, 368, 56],
+        "org.kassadin.stash":     [32, 32, 112, 80]
     }};
     for (var k = 0; k < wantDesk.length; k++) {{
         var t = wantDesk[k];
@@ -464,20 +554,42 @@ if (d) {{
             var added = 0;
             for (var s = 0; s < diskStashes.length; s++) {{
                 if (activeStashIds.indexOf(diskStashes[s]) === -1) {{
-                    var sw = d.addWidget("org.kassadin.stash", 72, 48 + (activeStashIds.length + added) * 96, 112, 80);
+                    var sw = d.addWidget("org.kassadin.stash", 32, 32 + (activeStashIds.length + added) * 96, 112, 80);
                     sw.currentConfigGroup = ["General"];
                     sw.writeConfig("folderId", diskStashes[s]);
                     added++;
                 }}
             }}
             if (activeStashIds.length === 0 && added === 0) {{
-                d.addWidget("org.kassadin.stash", 72, 48, 112, 80);
+                d.addWidget("org.kassadin.stash", 32, 32, 112, 80);
             }}
         }} else {{
             var p = pos[t];
-            d.addWidget(t, p[0], p[1], p[2], p[3]);
+            var nw = d.addWidget(t, p[0], p[1], p[2], p[3]);
+            if (t === "org.kassadin.righthud") {{
+                nw.currentConfigGroup = ["General"];
+                nw.writeConfig("enabledWidgets", rightModsStr);
+                for (var sk in savedRightCfg) {{
+                    nw.writeConfig(sk, savedRightCfg[sk]);
+                }}
+            }}
         }}
     }}
+    d.currentConfigGroup = [];
+    var igKey = "ItemGeometries-" + g.width + "x" + g.height;
+    var ig = String(d.readConfig(igKey, "") || "");
+    var dws2 = d.widgets();
+    for (var m = 0; m < dws2.length; m++) {{
+        var wt = dws2[m].type;
+        if (pos[wt]) {{
+            var pp = pos[wt];
+            var entry = "Applet-" + dws2[m].id + ":" + pp[0] + "," + pp[1] + "," + pp[2] + "," + pp[3] + ",0";
+            var re = new RegExp("Applet-" + dws2[m].id + ":[^;]+");
+            ig = re.test(ig) ? ig.replace(re, entry) : (ig + entry + ";");
+        }}
+    }}
+    d.writeConfig(igKey, ig);
+    d.writeConfig("ItemGeometriesHorizontal", ig);
 }}
 """
             r = run(["qdbus6", "org.kde.plasmashell", "/PlasmaShell", "org.kde.PlasmaShell.evaluateScript", js], timeout=15)
@@ -486,7 +598,20 @@ if (d) {{
             if not layout_ok:
                 diag_lines.append("[plasma-layout] " + r.stderr.strip())
         if "wallpaper" in sel:
-            wr = run(["plasma-apply-wallpaperimage", os.path.join(REPO_DIR, "wallpaper/kassadin-obsidian-1440p.svg")], timeout=10)
+            sw, sh = 2560, 1440
+            if shutil.which("qdbus6"):
+                gr = run(["qdbus6", "org.kde.plasmashell", "/PlasmaShell", "org.kde.PlasmaShell.evaluateScript", "var g=screenGeometry(0); print(g.width + 'x' + g.height);"], timeout=5)
+                if gr.returncode == 0 and "x" in gr.stdout:
+                    try:
+                        p = gr.stdout.strip().splitlines()[-1].split("x")
+                        sw, sh = int(p[0]), int(p[1])
+                    except Exception:
+                        pass
+            for old_wp in glob.glob(os.path.join(DATA_DIR, "kassadin-wallpaper*.svg")):
+                remove_path(old_wp)
+            wp_path = os.path.join(DATA_DIR, f"kassadin-wallpaper-{sw}x{sh}-{int(time.time())}.svg")
+            generate_wallpaper(sw, sh, wp_path)
+            wr = run(["plasma-apply-wallpaperimage", wp_path], timeout=10)
             if wr.returncode != 0:
                 diag_lines.append("[wallpaper] " + (wr.stderr.strip() or wr.stdout.strip()))
         if shutil.which("journalctl"):
@@ -646,7 +771,7 @@ def run_diagnostic():
     # 3-7. Panel & desktop plasmoid popups
     walkthrough = [
         ("org.kassadin.controls", "03-controls.png", "CTRL // LUMINOS", False),
-        ("org.kassadin.telemetry", "04-telemetry-customize.png", "Telemetry Customize", True),
+        ("org.kassadin.righthud" if "org.kassadin.righthud" in present_types else "org.kassadin.telemetry", "04-telemetry-customize.png", "Telemetry Customize", True),
         ("org.kassadin.topclock", "05-topclock.png", "Top Clock Calendar", False),
         ("org.kassadin.mediadeck", "06-mediadeck.png", "Media Deck", False),
         ("org.kassadin.notifications", "07-notifications.png", "Notifications", False),
@@ -802,11 +927,14 @@ HTML_PAGE = """<!doctype html>
   .chk{width:16px;height:16px;border:1px solid var(--brd);background:#121314;display:inline-flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;color:#121314;flex-shrink:0;}
   .card.sel .chk{background:var(--org);border-color:var(--org);}
   .prev{display:grid;grid-template-columns:1fr 1fr;gap:6px;}
+  .prev.single{grid-template-columns:1fr;}
   .shot{background:#0D0E10;border:1px solid #26292D;padding:5px;display:flex;flex-direction:column;gap:3px;}
   .shot.aft{border-color:#4A2914;}
   .slbl{font-size:8px;color:var(--mut);display:flex;justify-content:space-between;}
   .shot.aft .slbl{color:var(--org);}
   .sbox{height:46px;display:flex;align-items:center;justify-content:center;overflow:hidden;padding:2px;}
+  .prev.single .sbox{height:150px;padding:4px;}
+  .sbox img{max-width:100%;max-height:100%;object-fit:contain;display:block;}
   .desc{font-size:11px;color:var(--mut);line-height:1.4;}
   .modal-bg{display:none;position:fixed;inset:0;background:rgba(0,0,0,0.82);z-index:999;align-items:center;justify-content:center;padding:20px;}
   .modal-bg.open{display:flex;}
@@ -880,7 +1008,12 @@ HTML_PAGE = """<!doctype html>
 let DATA = null, SEL = new Set(), CAT = 'ALL';
 const CAT_LABELS = { VISUAL: '01 // VISUAL & THEME', WIDGETS: '02 // WIDGETS & PANELS', SYSTEM: '03 // SYSTEM & PERFORMANCE', EXPERIMENTAL: '04 // EXPERIMENTAL' };
 
+const REAL_SHOTS = new Set(['wallpaper','plasmoid-topclock','plasmoid-controls','plasmoid-rail','plasmoid-launcher','plasmoid-telemetry','plasmoid-sysstatus','plasmoid-notifications','plasmoid-stash','plasmoid-nodes','plasmoid-stamp','game-boost']);
+
 function previewHtml(id, a) {
+  if (a && REAL_SHOTS.has(id)) {
+    return `<img src="/assets/previews/${id}.png" alt="${id} preview">`;
+  }
   const bg = a ? '#121314' : '#232629', brd = a ? '1px solid #2F3236' : '1px solid #4D5359', rad = a ? '0' : '6px', acc = a ? '#FF6200' : '#3DAEE9', txt = a ? '#D6D8D2' : '#EFF0F1';
   switch (id) {
     case 'colors': return `<div style="width:100%;height:38px;background:${bg};border:${brd};border-radius:${rad};padding:4px;display:flex;gap:4px;align-items:center"><span style="width:12px;height:12px;background:${acc};border-radius:${rad}"></span><span style="flex:1;height:8px;background:${a?'#1C1E21':'#31363B'};border-radius:${rad}"></span></div>`;
@@ -891,7 +1024,7 @@ function previewHtml(id, a) {
     case 'lockscreen': return a ? `<div style="width:100%;height:38px;display:grid;grid-template-columns:1fr 1fr;border:1px solid #2F3236"><div style="background:#121314;color:#D6D8D2;font-size:8px;display:flex;align-items:center;justify-content:center">15:18</div><div style="background:#D45800;display:flex;align-items:center;padding:4px;gap:2px"><i style="width:3px;height:8px;background:#D6D8D2"></i><i style="width:3px;height:8px;background:#D6D8D2"></i><i style="width:1.5px;height:8px;background:#FF6200"></i></div></div>` : `<div style="width:100%;height:38px;background:#23303d;border-radius:4px;display:flex;align-items:center;justify-content:center;gap:4px"><i style="width:5px;height:5px;border-radius:50%;background:#fff"></i><i style="width:5px;height:5px;border-radius:50%;background:#fff"></i></div>`;
     case 'konsole-fastfetch': return `<div style="width:100%;height:38px;background:${a?'#121314':'#232629'};border:${brd};padding:4px;font-size:7px;color:${a?'#FF6200':'#EFF0F1'}">${a?'[KASSADIN] // ARCH':'user@host:~$'}</div>`;
     case 'plasmoid-topclock': return `<div style="padding:4px 8px;background:${bg};border:${brd};border-radius:${rad};font-size:9px;color:${txt};letter-spacing:${a?'1.5px':'0'}">${a?'2026.12.08  15:30':'3:30 PM'}</div>`;
-    case 'plasmoid-controls': return `<div style="width:100%;height:38px;background:${bg};border:${brd};border-radius:${rad};padding:4px;display:flex;justify-content:space-between;align-items:center"><span style="font-size:7px;color:${txt}">${a?'CTRL // BOOST':'Volume / Net'}</span><span style="padding:1px 5px;background:${acc};color:#121314;font-size:7px;font-weight:700">${a?'MAX':'ON'}</span></div>`;
+    case 'plasmoid-controls': return `<div style="width:100%;height:38px;background:${bg};border:${brd};border-radius:${rad};padding:4px;display:flex;justify-content:space-between;align-items:center"><span style="font-size:7px;color:${txt}">${a?'CTRL // HOST':'Volume / Net'}</span><span style="padding:1px 5px;background:${acc};color:#121314;font-size:7px;font-weight:700">${a?'MAX':'ON'}</span></div>`;
     case 'plasmoid-rail': return `<div style="width:100%;height:38px;background:${bg};border:${brd};border-radius:${rad};display:flex;align-items:center;justify-content:center;gap:5px">${[0,1,2].map(i=>`<div style="width:15px;height:24px;background:#16181A;border:1px solid ${i===0?acc:'#2F3236'};border-radius:${rad};position:relative">${i===0?`<span style="position:absolute;left:0;top:2px;bottom:2px;width:2px;background:${acc}"></span>`:''}</div>`).join('')}</div>`;
     case 'plasmoid-launcher': return `<div style="width:100%;height:38px;background:${bg};border:1px solid ${acc};border-radius:${rad};padding:4px 6px;display:flex;align-items:center;font-size:8px;color:${txt}">${a?'>_ QUERY // APP':'Search...'}</div>`;
     case 'plasmoid-telemetry':
@@ -899,6 +1032,7 @@ function previewHtml(id, a) {
     case 'plasmoid-mediadeck': return `<div style="width:100%;height:38px;background:${bg};border:${brd};border-radius:${rad};padding:4px 6px;display:flex;justify-content:space-between;align-items:center;font-size:8px;color:${txt}"><span>${a?'MEDIA // TRACK':'Now Playing'}</span><span style="color:${acc}">▶</span></div>`;
     case 'plasmoid-notifications': return `<div style="width:100%;height:38px;background:${bg};border:${brd};border-left:3px solid ${acc};border-radius:${rad};padding:4px 6px;font-size:7px;color:${txt}">${a?'NOTIFY // TOAST':'Notification'}</div>`;
     case 'plasmoid-stash': return `<div style="width:52px;height:36px;background:${bg};border:1px solid ${acc};border-radius:${rad};display:flex;align-items:center;justify-content:center;font-size:7px;color:${txt}">${a?'STASH_01':'Folder'}</div>`;
+    case 'plasmoid-nodes': return `<div style="width:100%;height:38px;background:${bg};border:${brd};border-radius:${rad};padding:4px 6px;display:flex;justify-content:space-between;align-items:center;font-size:7px;color:${txt}"><span>SERVER-01</span><span style="color:${acc}">${a?'SSH | REMOTE':'Connect'}</span></div>`;
     case 'plasmoid-stamp': return `<div style="width:100%;height:38px;background:#121314;border:${brd};position:relative">${a?'<span style="position:absolute;right:5px;bottom:4px;font-size:7px;color:#FF6200">ARCH // PLASMA 6</span>':'<span style="font-size:7px;color:#555">(empty)</span>'}</div>`;
     case 'kwin-nudge': return `<div style="width:100%;height:38px;background:#101113;border:1px solid #26292D;padding:3px;display:grid;grid-template-columns:1fr 1fr;gap:3px"><div style="border:1px solid ${acc};border-radius:${rad}"></div><div style="display:grid;grid-template-rows:1fr 1fr;gap:2px"><div style="border:1px solid #3A3D42"></div><div style="border:1px solid #3A3D42"></div></div></div>`;
     default: return `<div style="font-size:8px;color:${acc}">${a?'256q (5.3ms)':'1024q (21.3ms)'}</div>`;
@@ -951,15 +1085,16 @@ function render() {
       const on = SEL.has(m.id);
       const c = document.createElement('div'); c.className = 'card' + (on ? ' sel' : '');
       c.onclick = () => toggle(m.id);
+      const isAdditive = (m.cat === 'WIDGETS' || m.id === 'wallpaper' || m.id === 'game-boost');
+      const prevBlock = isAdditive
+        ? `<div class="prev single"><div class="shot aft"><div class="slbl"><span>PREVIEW</span><span>KASSADIN</span></div><div class="sbox">${previewHtml(m.id, true)}</div></div></div>`
+        : `<div class="prev"><div class="shot"><div class="slbl"><span>BEFORE</span><span>STOCK</span></div><div class="sbox">${previewHtml(m.id, false)}</div></div><div class="shot aft"><div class="slbl"><span>AFTER</span><span>KASSADIN</span></div><div class="sbox">${previewHtml(m.id, true)}</div></div></div>`;
       c.innerHTML = `
         <div class="row">
           <div style="display:flex;align-items:center;gap:8px;"><span class="chk">${on ? '✓' : ''}</span><b>${m.name}</b></div>
           <span style="font-size:10px;color:${m.installed?'#60B280':'#7A7E78'}">${m.installed?'INSTALLED':'NOT INSTALLED'}</span>
         </div>
-        <div class="prev">
-          <div class="shot"><div class="slbl"><span>BEFORE</span><span>STOCK</span></div><div class="sbox">${previewHtml(m.id, false)}</div></div>
-          <div class="shot aft"><div class="slbl"><span>AFTER</span><span>KASSADIN</span></div><div class="sbox">${previewHtml(m.id, true)}</div></div>
-        </div>
+        ${prevBlock}
         <div class="desc">${m.desc}</div>`;
       g.appendChild(c);
     });
@@ -1060,7 +1195,19 @@ load();
 def serve_web(port):
     class Handler(http.server.BaseHTTPRequestHandler):
         def do_GET(self):
-            if self.path == "/api/state":
+            if self.path.startswith("/assets/previews/"):
+                fn = os.path.basename(self.path.split("?", 1)[0])
+                fp = os.path.join(REPO_DIR, "assets", "previews", fn)
+                if fn.endswith(".png") and os.path.isfile(fp):
+                    self.send_response(200)
+                    self.send_header("Content-Type", "image/png")
+                    self.end_headers()
+                    with open(fp, "rb") as f:
+                        self.wfile.write(f.read())
+                else:
+                    self.send_response(404)
+                    self.end_headers()
+            elif self.path == "/api/state":
                 mods = [{**m, "installed": is_installed(m["id"])} for m in MODULES]
                 body = json.dumps({"hw": probe_system(), "modules": mods, "update": check_git_update(), "deps": check_deps()}).encode()
                 self.send_response(200)

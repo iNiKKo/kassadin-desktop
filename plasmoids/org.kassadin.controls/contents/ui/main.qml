@@ -1,12 +1,10 @@
 import QtQuick
 import QtQuick.Layouts
-import QtCore
 import org.kde.plasma.plasmoid
 import org.kde.plasma.core as PlasmaCore
 import org.kde.plasma.plasma5support as P5
 import org.kde.plasma.private.volume as Vol
 import org.kde.bluezqt as BluezQt
-import org.kde.taskmanager as TaskManager
 import org.kde.kirigami as Kirigami
 
 PlasmoidItem {
@@ -29,24 +27,6 @@ PlasmoidItem {
     property string connectingSsid: ""
     property string connectingBtAddr: ""
     property var wifiList: []
-
-    readonly property string dataRoot: StandardPaths.writableLocation(StandardPaths.GenericDataLocation).toString().replace("file://", "")
-    readonly property string boostScript: dataRoot + "/kassadin/scripts/kassadin-boost.py"
-    property bool boostEnabled: false
-    property bool boostActive: false
-    property bool btAudioConnected: false
-    property bool winPickOpen: false
-    property int selWinPid: 0
-    property string selWinName: ""
-    property string btMode: "keep"     // "keep" | "sbc-xq" | "sbc"
-    property string activeTargetName: ""
-    property int activeTargetPid: 0
-    property int benchMaxUs: 0
-
-    TaskManager.TasksModel {
-        id: winModel
-        groupMode: TaskManager.TasksModel.GroupDisabled
-    }
 
     Vol.SinkModel { id: sinkModel }
     Vol.SourceModel { id: sourceModel }
@@ -93,11 +73,6 @@ PlasmoidItem {
                     }
                 }
                 root.ethList = eths
-            } else if (sourceName.indexOf("kassadin-boost-enabled") !== -1) {
-                if (out === "BOOST_OK") {
-                    root.boostEnabled = true
-                    refreshBoost()
-                }
             } else if (sourceName.indexOf("nmcli dev connect") === 0 || sourceName.indexOf("nmcli dev disconnect") === 0) {
                 refreshNet()
             } else if (sourceName.indexOf("nmcli -t -f IN-USE,SSID,SIGNAL") === 0) {
@@ -113,15 +88,6 @@ PlasmoidItem {
             } else if (sourceName.indexOf("nmcli dev wifi connect") === 0) {
                 root.connectingSsid = ""
                 refreshNet()
-            } else if (sourceName.indexOf("kassadin-boost.py") !== -1) {
-                try {
-                    var b = JSON.parse(out)
-                    root.boostActive = !!b.active
-                    root.btAudioConnected = Boolean(b.bt_profile && b.bt_profile !== "none")
-                    root.activeTargetName = b.target_name || ""
-                    root.activeTargetPid = b.target_pid || 0
-                    root.benchMaxUs = b.bench_max_us || 0
-                } catch (e) {}
             }
             disconnectSource(sourceName)
         }
@@ -130,11 +96,6 @@ PlasmoidItem {
 
     Component.onCompleted: {
         exec.run("uname -n")
-        exec.run("sh -c 'test -f \"$HOME/.config/kassadin-boost-enabled\" && echo BOOST_OK || true'")
-    }
-
-    function refreshBoost() {
-        if (root.boostEnabled) exec.run("python3 \"" + root.boostScript + "\" status")
     }
 
     function refreshNet() {
@@ -145,7 +106,7 @@ PlasmoidItem {
         }
     }
 
-    onExpandedChanged: if (root.expanded) { refreshNet(); refreshBoost() }
+    onExpandedChanged: if (root.expanded) refreshNet()
 
     compactRepresentation: Item {
         property bool isVert: Plasmoid.formFactor === PlasmaCore.Types.Vertical
@@ -173,7 +134,7 @@ PlasmoidItem {
 
             Text {
                 id: compactTxt
-                text: root.boostActive ? ("CTRL // " + root.hostName + " [BOOST]") : ("CTRL // " + root.hostName)
+                text: "CTRL // " + root.hostName
                 font.family: "Chakra Petch"
                 font.pixelSize: 12
                 font.weight: Font.Bold
@@ -289,15 +250,15 @@ PlasmoidItem {
                             Layout.fillWidth: true
                             height: 22
                             property bool active: root.audioInputTab === modelData.isIn
-                            color: active ? "#24E05A00" : "#121315"
-                            border.color: active ? "#FF6200" : "#2F3236"
+                            color: active ? "#FF6200" : "#25282C"
                             Text {
                                 anchors.centerIn: parent
                                 text: modelData.label
                                 font.family: "Chakra Petch"
                                 font.pixelSize: 10
+                                font.weight: Font.Bold
                                 font.letterSpacing: 1
-                                color: active ? "#D6D8D2" : "#7A7E78"
+                                color: active ? "#121314" : "#D6D8D2"
                             }
                             MouseArea {
                                 anchors.fill: parent
@@ -365,15 +326,15 @@ PlasmoidItem {
                     Rectangle {
                         implicitWidth: muteTxt.implicitWidth + 14
                         height: 26
-                        color: root.currentAudioDev && root.currentAudioDev.muted ? "#24E05A00" : "#121315"
-                        border.color: root.currentAudioDev && root.currentAudioDev.muted ? "#FF6200" : "#2F3236"
+                        color: root.currentAudioDev && root.currentAudioDev.muted ? "#FF6200" : "#25282C"
                         Text {
                             id: muteTxt
                             anchors.centerIn: parent
                             text: "MUTE"
-                            font.family: "IBM Plex Mono"
+                            font.family: "Chakra Petch"
                             font.pixelSize: 10
-                            color: root.currentAudioDev && root.currentAudioDev.muted ? "#FF6200" : "#7A7E78"
+                            font.weight: Font.Bold
+                            color: root.currentAudioDev && root.currentAudioDev.muted ? "#121314" : "#D6D8D2"
                         }
                         MouseArea {
                             anchors.fill: parent
@@ -752,206 +713,6 @@ PlasmoidItem {
                 }
             }
 
-            // ===== SECTION 3: GAME // LATENCY BOOST (PERSONAL KASSADIN ONLY) =====
-            Rectangle {
-                visible: root.boostEnabled
-                Layout.fillWidth: true
-                color: "#17191B"
-                border.color: root.boostActive ? "#FF6200" : "#2F3236"
-                implicitHeight: boostCol.implicitHeight + 16
-
-                ColumnLayout {
-                    id: boostCol
-                    anchors.fill: parent
-                    anchors.margins: 8
-                    spacing: 6
-
-                    RowLayout {
-                        Layout.fillWidth: true
-                        spacing: 6
-                        Rectangle { width: 3; height: 12; color: root.boostActive ? "#FF6200" : "#7A7E78" }
-                        Text {
-                            text: "GAME // TARGET BOOST"
-                            font.family: "Chakra Petch"
-                            font.pixelSize: 11
-                            font.weight: Font.Bold
-                            font.letterSpacing: 1.2
-                            color: "#D6D8D2"
-                        }
-                        Item { Layout.fillWidth: true }
-                        Text {
-                            text: root.boostActive ? (root.activeTargetPid > 0 ? ("LOCKED: PID " + root.activeTargetPid) : "SYSTEM BOOST ACTIVE") : (root.selWinName ? "AUTO-RESTORE ON EXIT" : "SYSTEM-WIDE / OPTIONAL TARGET")
-                            font.family: "IBM Plex Mono"
-                            font.pixelSize: 9
-                            font.weight: Font.Bold
-                            color: root.boostActive ? "#FF6200" : "#7A7E78"
-                        }
-                    }
-
-                    // 1. Target Window Picker
-                    Rectangle {
-                        Layout.fillWidth: true
-                        height: 26
-                        color: "#121315"
-                        border.color: root.winPickOpen ? "#FF6200" : "#2F3236"
-                        RowLayout {
-                            anchors.fill: parent
-                            anchors.leftMargin: 8; anchors.rightMargin: 8
-                            spacing: 6
-                            Text {
-                                text: "1. WINDOW"
-                                font.family: "IBM Plex Mono"; font.pixelSize: 9; color: "#7A7E78"
-                            }
-                            Text {
-                                Layout.fillWidth: true; elide: Text.ElideRight
-                                text: root.boostActive ? (root.activeTargetName || "SYSTEM").toUpperCase()
-                                    : (root.selWinName ? root.selWinName.toUpperCase() : "OPTIONAL: TARGET WINDOW...")
-                                font.family: "Chakra Petch"; font.pixelSize: 11
-                                color: (root.selWinName || root.boostActive) ? "#D6D8D2" : "#7A7E78"
-                            }
-                            Text {
-                                text: root.winPickOpen ? "▾" : "▸"
-                                font.family: "IBM Plex Mono"; font.pixelSize: 13
-                                color: root.winPickOpen ? "#FF6200" : "#D6D8D2"
-                            }
-                        }
-                        MouseArea {
-                            anchors.fill: parent; cursorShape: Qt.PointingHandCursor
-                            enabled: !root.boostActive
-                            onClicked: root.winPickOpen = !root.winPickOpen
-                        }
-                    }
-
-                    Rectangle {
-                        visible: root.winPickOpen && !root.boostActive
-                        Layout.fillWidth: true
-                        color: "#111214"
-                        border.color: "#2F3236"
-                        implicitHeight: Math.min(130, winCol.implicitHeight + 8)
-                        ColumnLayout {
-                            id: winCol
-                            anchors.fill: parent; anchors.margins: 4; spacing: 2
-                            Repeater {
-                                model: winModel
-                                delegate: Rectangle {
-                                    Layout.fillWidth: true; height: 22
-                                    property bool isSel: root.selWinName === (model.AppName || model.display || "")
-                                    color: isSel ? "#24E05A00" : (wMa.containsMouse ? "#1E2023" : "transparent")
-                                    RowLayout {
-                                        anchors.fill: parent; anchors.leftMargin: 6; anchors.rightMargin: 6; spacing: 6
-                                        Kirigami.Icon { width: 14; height: 14; source: model.decoration || "application-x-executable" }
-                                        Text {
-                                            Layout.fillWidth: true; elide: Text.ElideRight
-                                            text: (model.display || model.AppName || "Window")
-                                            font.family: "IBM Plex Mono"; font.pixelSize: 10
-                                            color: isSel ? "#FF6200" : "#D6D8D2"
-                                        }
-                                        Text {
-                                            text: model.AppPid ? ("#" + model.AppPid) : ""
-                                            font.family: "IBM Plex Mono"; font.pixelSize: 9; color: "#7A7E78"
-                                        }
-                                    }
-                                    MouseArea {
-                                        id: wMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-                                        onClicked: {
-                                            root.selWinPid = model.AppPid || 0
-                                            root.selWinName = model.AppName || model.display || ""
-                                            root.winPickOpen = false
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    // 2. Bluetooth Codec Selector (only shown when a BT audio device is connected)
-                    RowLayout {
-                        visible: root.btAudioConnected
-                        Layout.fillWidth: true
-                        spacing: 4
-                        Text { text: "2. BT  "; font.family: "IBM Plex Mono"; font.pixelSize: 9; color: "#7A7E78" }
-                        Repeater {
-                            model: [
-                                { k: "keep",   l: "KEEP CURRENT" },
-                                { k: "sbc-xq", l: "SBC-XQ" },
-                                { k: "sbc",    l: "SBC LOW" }
-                            ]
-                            delegate: Rectangle {
-                                Layout.fillWidth: true; height: 20
-                                property bool act: root.btMode === modelData.k
-                                color: act ? "#24E05A00" : "#121315"
-                                border.color: act ? "#FF6200" : "#2F3236"
-                                Text {
-                                    anchors.centerIn: parent; text: modelData.l
-                                    font.family: "IBM Plex Mono"; font.pixelSize: 9
-                                    color: act ? "#FF6200" : "#A3A8AD"
-                                }
-                                MouseArea {
-                                    anchors.fill: parent; cursorShape: Qt.PointingHandCursor; enabled: !root.boostActive
-                                    onClicked: root.btMode = modelData.k
-                                }
-                            }
-                        }
-                    }
-
-                    // Start / Stop + Bench
-                    RowLayout {
-                        Layout.fillWidth: true
-                        spacing: 6
-
-                        Rectangle {
-                            Layout.fillWidth: true
-                            height: 26
-                            color: root.boostActive ? "#FF6200" : (bstMa.containsMouse ? "#222427" : "#121315")
-                            border.color: root.boostActive || bstMa.containsMouse ? "#FF6200" : "#2F3236"
-                            Text {
-                                anchors.centerIn: parent
-                                text: root.boostActive ? "STOP & RESTORE DEFAULTS" : "START GAME BOOST"
-                                font.family: "Chakra Petch"
-                                font.pixelSize: 10
-                                font.weight: Font.Bold
-                                font.letterSpacing: 1
-                                color: root.boostActive ? "#121314" : "#D6D8D2"
-                            }
-                            MouseArea {
-                                id: bstMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-                                onClicked: {
-                                    if (root.boostActive) {
-                                        exec.run("python3 \"" + root.boostScript + "\" off")
-                                    } else {
-                                        var safeName = (root.selWinName || "SYSTEM").replace(/"/g, "")
-                                        var targetPid = root.selWinName.length > 0 ? root.selWinPid : 0
-                                        exec.run("python3 \"" + root.boostScript + "\" start " + targetPid + " \"" + safeName + "\" ultra " + root.btMode)
-                                    }
-                                }
-                            }
-                        }
-
-                        Rectangle {
-                            implicitWidth: benchLbl.implicitWidth + 12
-                            height: 26
-                            color: benchMa.containsMouse ? "#222427" : "#121315"
-                            border.color: benchMa.containsMouse ? "#FF6200" : "#2F3236"
-                            Text {
-                                id: benchLbl
-                                anchors.centerIn: parent
-                                text: "BENCH"
-                                font.family: "IBM Plex Mono"
-                                font.pixelSize: 10
-                                color: benchMa.containsMouse ? "#FF6200" : "#A3A8AD"
-                            }
-                            MouseArea {
-                                id: benchMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-                                onClicked: {
-                                    exec.run("sh -c 'S=\"" + root.dataRoot + "/kassadin/scripts/kassadin-latencymon.sh\"; if command -v konsole >/dev/null 2>&1; then konsole -e \"$S\"; elif command -v kitty >/dev/null 2>&1; then kitty \"$S\"; elif command -v alacritty >/dev/null 2>&1; then alacritty -e \"$S\"; elif command -v foot >/dev/null 2>&1; then foot \"$S\"; elif command -v wezterm >/dev/null 2>&1; then wezterm start -- \"$S\"; elif flatpak info org.kde.konsole >/dev/null 2>&1; then flatpak run org.kde.konsole -e \"$S\"; fi'")
-                                    root.expanded = false
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
             // ===== FOOTER: SETTINGS + [LOCK] [REBOOT] [SHUTDOWN] =====
             RowLayout {
                 Layout.fillWidth: true
@@ -960,8 +721,7 @@ PlasmoidItem {
                 Rectangle {
                     Layout.fillWidth: true
                     height: 28
-                    color: setMa.containsMouse ? "#222427" : "#1B1D20"
-                    border.color: setMa.containsMouse ? "#FF6200" : "#2F3236"
+                    color: setMa.containsMouse ? "#FF6200" : "#25282C"
                     Text {
                         anchors.centerIn: parent
                         text: "SETTINGS"
@@ -969,7 +729,7 @@ PlasmoidItem {
                         font.pixelSize: 10
                         font.weight: Font.Bold
                         font.letterSpacing: 1.2
-                        color: "#D6D8D2"
+                        color: setMa.containsMouse ? "#121314" : "#D6D8D2"
                     }
                     MouseArea {
                         id: setMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
@@ -979,8 +739,7 @@ PlasmoidItem {
 
                 Rectangle {
                     width: 32; height: 28
-                    color: lockMa.containsMouse ? "#222427" : "#1B1D20"
-                    border.color: lockMa.containsMouse ? "#D6D8D2" : "#2F3236"
+                    color: lockMa.containsMouse ? "#D6D8D2" : "#25282C"
                     Kirigami.Icon { anchors.centerIn: parent; width: 15; height: 15; source: "system-lock-screen" }
                     PlasmaCore.ToolTipArea {
                         anchors.fill: parent
@@ -994,8 +753,7 @@ PlasmoidItem {
 
                 Rectangle {
                     width: 32; height: 28
-                    color: rebMa.containsMouse ? "#222427" : "#1B1D20"
-                    border.color: rebMa.containsMouse ? "#FF6200" : "#2F3236"
+                    color: rebMa.containsMouse ? "#FF6200" : "#25282C"
                     Kirigami.Icon { anchors.centerIn: parent; width: 15; height: 15; source: "system-reboot" }
                     PlasmaCore.ToolTipArea {
                         anchors.fill: parent
@@ -1009,8 +767,7 @@ PlasmoidItem {
 
                 Rectangle {
                     width: 32; height: 28
-                    color: pwrMa.containsMouse ? "#2EE05A00" : "#1B1D20"
-                    border.color: pwrMa.containsMouse ? "#FF6200" : "#2F3236"
+                    color: pwrMa.containsMouse ? "#FF6200" : "#25282C"
                     Kirigami.Icon { anchors.centerIn: parent; width: 15; height: 15; source: "system-shutdown" }
                     PlasmaCore.ToolTipArea {
                         anchors.fill: parent

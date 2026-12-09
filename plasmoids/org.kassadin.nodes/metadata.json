@@ -1,0 +1,12 @@
+{
+  "KPackageStructure": "Plasma/Applet",
+  "KPlugin": {
+    "Authors": [{ "Name": "KASSADIN" }],
+    "Category": "System Information",
+    "Description": "Customizable SSH & Remote Desktop quick-launch nodes",
+    "Icon": "network-server",
+    "Id": "org.kassadin.nodes",
+    "Name": "NODES // REMOTE",
+    "Version": "1.0"
+  }
+}

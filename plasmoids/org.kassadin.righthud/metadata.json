@@ -1,0 +1,12 @@
+{
+  "KPackageStructure": "Plasma/Applet",
+  "KPlugin": {
+    "Authors": [{ "Name": "KASSADIN" }],
+    "Category": "System Information",
+    "Description": "Unified right-rail stack for Telemetry, Health, and Nodes with exact 16px dynamic reflow",
+    "Icon": "utilities-system-monitor",
+    "Id": "org.kassadin.righthud",
+    "Name": "RIGHT // HUD STACK",
+    "Version": "1.0"
+  }
+}

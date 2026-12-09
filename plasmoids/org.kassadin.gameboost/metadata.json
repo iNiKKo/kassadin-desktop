@@ -1,0 +1,14 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Authors": [{ "Name": "nick" }],
+        "Category": "System Information",
+        "Description": "KASSADIN Graphic Realism target-window game booster and LatencyMon HUD",
+        "Icon": "input-gaming",
+        "Id": "org.kassadin.gameboost",
+        "License": "MIT",
+        "Name": "Kassadin Game Boost",
+        "Version": "0.1"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0"
+}

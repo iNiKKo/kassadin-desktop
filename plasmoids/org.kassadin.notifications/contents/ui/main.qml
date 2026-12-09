@@ -134,22 +134,21 @@ PlasmoidItem {
         }
     }
 
-    // Floating KASSADIN Notification Popups (top-right)
+    // Floating KASSADIN Notification Popups (anchored under bell icon)
     PlasmaCore.Dialog {
         id: popupWindow
-        visible: popupModel.count > 0 && popupCol.implicitHeight > 0 && !root.dndActive && !root.historyOpen
-        location: PlasmaCore.Types.Floating
+        visible: popupModel.count > 0 && !root.dndActive && !root.historyOpen
+        visualParent: root
+        location: Plasmoid.location
         type: PlasmaCore.Dialog.Notification
-        flags: Qt.WindowDoesNotAcceptFocus | Qt.ToolTip
         backgroundHints: PlasmaCore.Dialog.NoBackground
-        x: (Screen.width || 2560) - width - 18
-        y: 50
 
         mainItem: Item {
             implicitWidth: 340
             implicitHeight: Math.max(1, popupCol.implicitHeight)
             width: 340
             height: Math.max(1, popupCol.implicitHeight)
+            clip: true
 
             Column {
                 id: popupCol
@@ -168,6 +167,27 @@ PlasmoidItem {
                     border.width: 1
                     border.color: (model.urgency === NotificationManager.Notifications.CriticalUrgency) ? "#D14343" : "#2F3236"
                     radius: 0
+                    transformOrigin: Item.TopRight
+                    x: 360
+                    opacity: 0
+                    scale: 1
+
+                    Component.onCompleted: enterAnim.start()
+
+                    ParallelAnimation {
+                        id: enterAnim
+                        NumberAnimation { target: toast; property: "x"; from: 360; to: 0; duration: 240; easing.type: Easing.OutCubic }
+                        NumberAnimation { target: toast; property: "opacity"; from: 0; to: 1; duration: 180; easing.type: Easing.OutCubic }
+                    }
+
+                    ParallelAnimation {
+                        id: suckInAnim
+                        NumberAnimation { target: toast; property: "scale"; to: 0.08; duration: 280; easing.type: Easing.InCubic }
+                        NumberAnimation { target: toast; property: "x"; to: toast.width - 28; duration: 280; easing.type: Easing.InCubic }
+                        NumberAnimation { target: toast; property: "y"; to: -toast.y - 24; duration: 280; easing.type: Easing.InCubic }
+                        NumberAnimation { target: toast; property: "opacity"; to: 0; duration: 260; easing.type: Easing.InQuad }
+                        onFinished: popupModel.expire(popupModel.index(toast.index, 0))
+                    }
 
                     Rectangle {
                         width: 3
@@ -177,10 +197,10 @@ PlasmoidItem {
                     }
 
                     Timer {
-                        interval: (toast.model.timeout && toast.model.timeout > 0) ? toast.model.timeout : 5000
+                        interval: ((toast.model.timeout && toast.model.timeout > 0) ? toast.model.timeout : 4500) + (toast.index * 350)
                         running: true
                         repeat: false
-                        onTriggered: popupModel.expire(popupModel.index(toast.index, 0))
+                        onTriggered: suckInAnim.start()
                     }
 
                     ColumnLayout {
@@ -204,16 +224,22 @@ PlasmoidItem {
                                 elide: Text.ElideRight
                                 Layout.fillWidth: true
                             }
-                            Text {
-                                text: "✕"
-                                color: closeMouse.containsMouse ? "#D6D8D2" : "#7C8288"
-                                font.family: "IBM Plex Mono"
-                                font.pixelSize: 11
+                            Rectangle {
+                                width: 18; height: 18
+                                color: closeMouse.containsMouse ? "#FF6200" : "#25282C"
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: "✕"
+                                    color: closeMouse.containsMouse ? "#121314" : "#D6D8D2"
+                                    font.family: "IBM Plex Mono"
+                                    font.pixelSize: 10
+                                    font.bold: true
+                                }
                                 MouseArea {
                                     id: closeMouse
                                     anchors.fill: parent
-                                    anchors.margins: -6
                                     hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
                                     onClicked: popupModel.close(popupModel.index(toast.index, 0))
                                 }
                             }
@@ -285,6 +311,11 @@ PlasmoidItem {
             border.color: "#2F3236"
             radius: 0
 
+            Rectangle {
+                anchors.top: parent.top; anchors.left: parent.left; anchors.right: parent.right
+                height: 2; color: "#FF6200"
+            }
+
             ColumnLayout {
                 id: histCol
                 anchors.fill: parent
@@ -304,37 +335,40 @@ PlasmoidItem {
                     }
                     Item { Layout.fillWidth: true }
                     Rectangle {
-                        width: 44; height: 22
-                        color: root.dndActive ? "#FF9E2C" : "#191B1D"
-                        border.width: 1; border.color: root.dndActive ? "#FF9E2C" : "#2F3236"
+                        width: 48; height: 24
+                        color: (root.dndActive || dndMouse.containsMouse) ? "#FF6200" : "#25282C"
                         Text {
                             anchors.centerIn: parent
                             text: "DND"
-                            color: root.dndActive ? "#121314" : "#A3A8AD"
-                            font.family: "IBM Plex Mono"
+                            color: (root.dndActive || dndMouse.containsMouse) ? "#121314" : "#D6D8D2"
+                            font.family: "Chakra Petch"
                             font.bold: true
                             font.pixelSize: 10
                         }
                         MouseArea {
+                            id: dndMouse
                             anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
                             onClicked: root.toggleDnd()
                         }
                     }
                     Rectangle {
-                        width: 54; height: 22
-                        color: clrMouse.containsMouse ? "#202326" : "#191B1D"
-                        border.width: 1; border.color: "#2F3236"
+                        width: 56; height: 24
+                        color: clrMouse.containsMouse ? "#FF6200" : "#25282C"
                         Text {
                             anchors.centerIn: parent
                             text: "CLEAR"
-                            color: "#D6D8D2"
-                            font.family: "IBM Plex Mono"
+                            color: clrMouse.containsMouse ? "#121314" : "#D6D8D2"
+                            font.family: "Chakra Petch"
+                            font.bold: true
                             font.pixelSize: 10
                         }
                         MouseArea {
                             id: clrMouse
                             anchors.fill: parent
                             hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
                             onClicked: {
                                 for (var i = historyModel.count - 1; i >= 0; i--) {
                                     historyModel.close(historyModel.index(i, 0))
@@ -396,14 +430,22 @@ PlasmoidItem {
                                             Layout.fillWidth: true
                                             elide: Text.ElideRight
                                         }
-                                        Text {
-                                            text: "✕"
-                                            color: "#7C8288"
-                                            font.family: "IBM Plex Mono"
-                                            font.pixelSize: 10
+                                        Rectangle {
+                                            width: 18; height: 18
+                                            color: hCloseMa.containsMouse ? "#FF6200" : "#25282C"
+                                            Text {
+                                                anchors.centerIn: parent
+                                                text: "✕"
+                                                color: hCloseMa.containsMouse ? "#121314" : "#D6D8D2"
+                                                font.family: "IBM Plex Mono"
+                                                font.pixelSize: 10
+                                                font.bold: true
+                                            }
                                             MouseArea {
+                                                id: hCloseMa
                                                 anchors.fill: parent
-                                                anchors.margins: -5
+                                                hoverEnabled: true
+                                                cursorShape: Qt.PointingHandCursor
                                                 onClicked: historyModel.close(historyModel.index(hItem.index, 0))
                                             }
                                         }
