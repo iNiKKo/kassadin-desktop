@@ -38,10 +38,12 @@ PlasmoidItem {
     property int selectedCount: 0
     property string ctxName: ""
     property string ctxDesktop: ""
+    property string ctxAppId: ""
     property bool ctxOpen: false
     property real ctxX: 0
     property real ctxY: 0
     readonly property string appsScript: StandardPaths.writableLocation(StandardPaths.GenericDataLocation).toString().replace("file://", "") + "/kassadin/scripts/kassadin-apps.py"
+    readonly property string pinScript: StandardPaths.writableLocation(StandardPaths.GenericDataLocation).toString().replace("file://", "") + "/kassadin/scripts/kassadin-pin.py"
 
     P5.DataSource {
         id: appExec
@@ -58,8 +60,41 @@ PlasmoidItem {
         }
     }
 
+    P5.DataSource {
+        id: pinExec
+        engine: "executable"
+        connectedSources: []
+        onNewData: function(src) { disconnectSource(src) }
+    }
+
     function refreshApps() {
         appExec.connectSource("python3 \"" + root.appsScript + "\" list")
+    }
+
+    function desktopIdForResult(m) {
+        if (!m) return ""
+        var u = String(m.url || "")
+        if (u.indexOf("applications:") === 0) {
+            var id = u.slice(13)
+            return id.indexOf("/") !== -1 ? id.split("/").pop() : id
+        }
+        if (u.slice(-8) === ".desktop") {
+            var base = u.replace(/^file:\/\//, "").split("/").pop()
+            try { base = decodeURIComponent(base) } catch (e) {}
+            return base
+        }
+        var n = String(m.display || "").trim().toLowerCase()
+        if (!n) return ""
+        for (var i = 0; i < root.allApps.length; i++) {
+            if (String(root.allApps[i].name || "").trim().toLowerCase() === n) return root.allApps[i].id
+        }
+        return ""
+    }
+
+    function pinToRail() {
+        var q = String(root.ctxAppId || root.ctxName || "").replace(/"/g, "")
+        if (!q) return
+        pinExec.connectSource("python3 \"" + root.pinScript + "\" pin \"" + q + "\"")
     }
 
     function filterApps() {
@@ -241,7 +276,7 @@ PlasmoidItem {
                         }
                         Item { Layout.fillWidth: true }
                         Text {
-                            text: root.mode === "query" ? "RMB: UNINSTALL // ESC: CLOSE" : "ESC: CLOSE"
+                            text: "RMB: PIN / UNINSTALL // ESC: CLOSE"
                             font.family: "IBM Plex Mono"
                             font.pixelSize: 10
                             color: "#7A7E78"
@@ -383,9 +418,10 @@ PlasmoidItem {
                                 if (mouse.button === Qt.RightButton) {
                                     root.ctxName = model.display || ""
                                     root.ctxDesktop = ""
+                                    root.ctxAppId = root.desktopIdForResult(model)
                                     var pt = mapToItem(spotWin.mainItem, mouse.x, mouse.y)
-                                    root.ctxX = Math.min(spotWin.mainItem.width - 190, pt.x)
-                                    root.ctxY = Math.min(spotWin.mainItem.height - 110, pt.y)
+                                    root.ctxX = Math.max(4, Math.min(spotWin.mainItem.width - 188, pt.x))
+                                    root.ctxY = Math.max(4, Math.min(spotWin.mainItem.height - 122, pt.y))
                                     root.ctxOpen = true
                                 } else {
                                     root.ctxOpen = false
@@ -499,7 +535,21 @@ PlasmoidItem {
                             anchors.rightMargin: 105
                             hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
-                            onClicked: root.launchDesktop(modelData.id)
+                            acceptedButtons: Qt.LeftButton | Qt.RightButton
+                            onClicked: function(mouse) {
+                                if (mouse.button === Qt.RightButton) {
+                                    root.ctxName = modelData.name
+                                    root.ctxDesktop = modelData.desktop
+                                    root.ctxAppId = modelData.id
+                                    var pt = mapToItem(spotWin.mainItem, mouse.x, mouse.y)
+                                    root.ctxX = Math.max(4, Math.min(spotWin.mainItem.width - 188, pt.x))
+                                    root.ctxY = Math.max(4, Math.min(spotWin.mainItem.height - 122, pt.y))
+                                    root.ctxOpen = true
+                                } else {
+                                    root.ctxOpen = false
+                                    root.launchDesktop(modelData.id)
+                                }
+                            }
                         }
                     }
                 }
@@ -553,24 +603,54 @@ PlasmoidItem {
 
             // Right-Click Context Menu
             Rectangle {
+                id: ctxMenu
                 visible: root.ctxOpen
                 x: root.ctxX
                 y: root.ctxY
                 width: 184
-                height: 102
+                height: ctxCol.implicitHeight + 8
                 color: "#121314"
                 border.width: 1
                 border.color: "#FF6200"
                 z: 20
 
                 ColumnLayout {
+                    id: ctxCol
                     anchors.fill: parent
                     anchors.margins: 4
                     spacing: 2
 
                     Rectangle {
+                        visible: root.ctxAppId.length > 0
                         Layout.fillWidth: true
                         Layout.fillHeight: true
+                        implicitHeight: 26
+                        color: mPinMa.containsMouse ? "#FF6200" : "transparent"
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter
+                            anchors.left: parent.left
+                            anchors.leftMargin: 10
+                            text: "PIN TO RAIL"
+                            font.family: "Chakra Petch"
+                            font.pixelSize: 11
+                            font.weight: Font.Bold
+                            color: mPinMa.containsMouse ? "#121314" : "#FF6200"
+                        }
+                        MouseArea {
+                            id: mPinMa
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            onClicked: {
+                                root.pinToRail()
+                                root.ctxOpen = false
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        implicitHeight: 26
                         color: mLaunchMa.containsMouse ? "#24E05A00" : "transparent"
                         Text {
                             anchors.verticalCenter: parent.verticalCenter
@@ -588,7 +668,8 @@ PlasmoidItem {
                             hoverEnabled: true
                             onClicked: {
                                 root.ctxOpen = false
-                                if (resultsList.currentItem) resultsList.currentItem.activate()
+                                if (root.mode === "apps") root.launchDesktop(root.ctxAppId)
+                                else if (resultsList.currentItem) resultsList.currentItem.activate()
                             }
                         }
                     }
@@ -596,6 +677,7 @@ PlasmoidItem {
                     Rectangle {
                         Layout.fillWidth: true
                         Layout.fillHeight: true
+                        implicitHeight: 26
                         color: mUnMa.containsMouse ? "#FF6200" : "transparent"
                         Text {
                             anchors.verticalCenter: parent.verticalCenter
@@ -611,13 +693,14 @@ PlasmoidItem {
                             id: mUnMa
                             anchors.fill: parent
                             hoverEnabled: true
-                            onClicked: root.uninstallApp(root.ctxName)
+                            onClicked: root.uninstallApp(root.ctxDesktop || root.ctxName)
                         }
                     }
 
                     Rectangle {
                         Layout.fillWidth: true
                         Layout.fillHeight: true
+                        implicitHeight: 26
                         color: mCancelMa.containsMouse ? "#1E2023" : "transparent"
                         Text {
                             anchors.verticalCenter: parent.verticalCenter

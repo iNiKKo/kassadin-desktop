@@ -58,6 +58,48 @@ PlasmoidItem {
         }
     }
 
+    function fmtBytes(n) {
+        n = Number(n || 0)
+        if (!isFinite(n) || n <= 0) return "0 B"
+        var units = ["B", "KB", "MB", "GB", "TB"]
+        var i = 0
+        while (n >= 1024 && i < units.length - 1) { n /= 1024; i++ }
+        var v = (i === 0) ? Math.round(n) : (n >= 100 ? n.toFixed(0) : n.toFixed(1))
+        return v + " " + units[i]
+    }
+
+    function fmtDuration(seconds) {
+        seconds = Math.max(0, Math.round(Number(seconds) || 0))
+        var h = Math.floor(seconds / 3600)
+        var m = Math.floor((seconds % 3600) / 60)
+        var s = seconds % 60
+        if (h > 0) return h + "H " + (m < 10 ? "0" : "") + m + "M"
+        if (m > 0) return m + "M " + (s < 10 ? "0" : "") + s + "S"
+        return s + "S"
+    }
+
+    // Jobs (KIO/Dolphin copies, moves, deletes...) expose the full Job object via jobDetails.
+    function jobDetailText(job, model) {
+        if (!job) return ""
+        var stopped = job.state === NotificationManager.Notifications.JobStateStopped
+        var parts = []
+        var pct = Number(model.percentage)
+        if (!isNaN(pct) && pct >= 0) parts.push(pct + "%")
+        var remaining = -1
+        if (!stopped && job.speed > 0 && job.totalBytes > job.processedBytes)
+            remaining = (job.totalBytes - job.processedBytes) / job.speed
+        if (remaining >= 0) parts.push(fmtDuration(remaining) + " LEFT")
+        else if (!stopped && job.elapsedTime > 0) parts.push(fmtDuration(job.elapsedTime / 1000) + " ELAPSED")
+        if (job.totalBytes > 0) parts.push(fmtBytes(job.processedBytes) + " / " + fmtBytes(job.totalBytes))
+        else if (job.processedBytes > 0) parts.push(fmtBytes(job.processedBytes))
+        if (job.speed > 0) parts.push(fmtBytes(job.speed) + "/S")
+        if (job.totalItems > 0) parts.push(job.processedItems + "/" + job.totalItems + " ITEMS")
+        else if (job.totalFiles > 0) parts.push(job.processedFiles + "/" + job.totalFiles + " FILES")
+        if (job.state === NotificationManager.Notifications.JobStateSuspended) parts.push("PAUSED")
+        if (stopped && job.error) parts.push("FAILED")
+        return parts.join("  ·  ")
+    }
+
     // Active popup notifications (unexpired, non-dismissed)
     NotificationManager.Notifications {
         id: popupModel
@@ -181,6 +223,11 @@ PlasmoidItem {
                     id: toast
                     required property int index
                     required property var model
+                    readonly property var job: model.jobDetails || null
+                    readonly property bool isJob: model.type === NotificationManager.Notifications.JobType
+                    readonly property int pct: Math.max(0, Math.min(100, Number(model.percentage) || 0))
+                    readonly property bool showProgress: isJob && !isNaN(Number(model.percentage)) && Number(model.percentage) >= 0
+                    readonly property string jobDetail: isJob ? root.jobDetailText(job, model) : ""
                     width: 340
                     height: toastCol.implicitHeight + 18
                     color: "#121314"
@@ -217,8 +264,10 @@ PlasmoidItem {
                     }
 
                     Timer {
+                        readonly property bool persistent: toast.isJob && toast.job !== null
+                            && (toast.job.state !== NotificationManager.Notifications.JobStateStopped || toast.job.error !== 0)
                         interval: ((toast.model.timeout && toast.model.timeout > 0) ? toast.model.timeout : 4500) + (toast.index * 350)
-                        running: true
+                        running: !persistent
                         repeat: false
                         onTriggered: suckInAnim.start()
                     }
@@ -290,6 +339,32 @@ PlasmoidItem {
                             wrapMode: Text.Wrap
                             maximumLineCount: 3
                             elide: Text.ElideRight
+                        }
+
+                        Text {
+                            visible: toast.jobDetail.length > 0
+                            Layout.fillWidth: true
+                            Layout.topMargin: 1
+                            text: toast.jobDetail
+                            color: "#7A7E78"
+                            font.family: "IBM Plex Mono"
+                            font.pixelSize: 9
+                            wrapMode: Text.WordWrap
+                            maximumLineCount: 2
+                            elide: Text.ElideRight
+                        }
+
+                        Rectangle {
+                            visible: toast.showProgress
+                            Layout.fillWidth: true
+                            Layout.topMargin: 2
+                            Layout.preferredHeight: 3
+                            color: "#25282C"
+                            Rectangle {
+                                width: parent.width * toast.pct / 100
+                                height: parent.height
+                                color: "#FF6200"
+                            }
                         }
                     }
 
@@ -431,6 +506,11 @@ PlasmoidItem {
                                 id: hItem
                                 required property int index
                                 required property var model
+                                readonly property var job: model.jobDetails || null
+                                readonly property bool isJob: model.type === NotificationManager.Notifications.JobType
+                                readonly property int pct: Math.max(0, Math.min(100, Number(model.percentage) || 0))
+                                readonly property bool showProgress: isJob && !isNaN(Number(model.percentage)) && Number(model.percentage) >= 0
+                                readonly property string jobDetail: isJob ? root.jobDetailText(job, model) : ""
                                 width: histList.width
                                 height: hInner.implicitHeight + 14
                                 color: hItemMa.containsMouse ? "#202326" : "#191B1D"
@@ -506,6 +586,30 @@ PlasmoidItem {
                                         font.family: "IBM Plex Sans"
                                         font.pixelSize: 10
                                         wrapMode: Text.Wrap
+                                    }
+                                    Text {
+                                        visible: hItem.jobDetail.length > 0
+                                        Layout.fillWidth: true
+                                        Layout.topMargin: 1
+                                        text: hItem.jobDetail
+                                        color: "#7A7E78"
+                                        font.family: "IBM Plex Mono"
+                                        font.pixelSize: 9
+                                        wrapMode: Text.WordWrap
+                                        maximumLineCount: 2
+                                        elide: Text.ElideRight
+                                    }
+                                    Rectangle {
+                                        visible: hItem.showProgress
+                                        Layout.fillWidth: true
+                                        Layout.topMargin: 2
+                                        Layout.preferredHeight: 3
+                                        color: "#25282C"
+                                        Rectangle {
+                                            width: parent.width * hItem.pct / 100
+                                            height: parent.height
+                                            color: "#FF6200"
+                                        }
                                     }
                                 }
                             }
