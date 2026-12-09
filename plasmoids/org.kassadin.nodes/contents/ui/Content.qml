@@ -33,12 +33,47 @@ Item {
         }
     }
 
+    property var nodeAlive: ({})
+
     P5.DataSource {
         id: exec
         engine: "executable"
         connectedSources: []
-        onNewData: function(src) { disconnectSource(src) }
+        onNewData: function(src, data) {
+            if (src.indexOf("kassadin-node-probe.py") !== -1) {
+                try {
+                    var parsed = JSON.parse((data["stdout"] || "").trim())
+                    root.nodeAlive = parsed
+                } catch (e) {}
+            }
+            disconnectSource(src)
+        }
         function run(cmd) { connectSource(cmd) }
+    }
+
+    function probeNodes() {
+        var list = root.nodesList
+        if (!list || list.length === 0) return
+        var args = []
+        for (var i = 0; i < list.length; i++) {
+            var s = String(list[i].ssh || "").replace(/[^a-zA-Z0-9._@-]/g, "")
+            args.push("'" + s + "'")
+        }
+        if (args.length > 0) {
+            exec.run("python3 \"" + root.scriptsDir + "/kassadin-node-probe.py\" " + args.join(" "))
+        }
+    }
+
+    Component.onCompleted: probeNodes()
+    onCfgChanged: probeNodes()
+    onNodesListChanged: probeNodes()
+    onCollapsedChanged: if (!root.collapsed) probeNodes()
+
+    Timer {
+        interval: 15000
+        running: !root.collapsed
+        repeat: true
+        onTriggered: root.probeNodes()
     }
 
     readonly property string scriptsDir: StandardPaths.writableLocation(StandardPaths.GenericDataLocation).toString().replace("file://", "") + "/kassadin/scripts"
@@ -170,7 +205,11 @@ Item {
                         anchors.rightMargin: 6
                         spacing: 6
 
-                        Rectangle { width: 5; height: 5; color: "#FF6200" }
+                        Rectangle {
+                            width: 5; height: 5
+                            property var st: root.nodeAlive[String(index)]
+                            color: st === true ? "#FF6200" : (st === false ? "#3A3D42" : "#D6D8D2")
+                        }
 
                         ColumnLayout {
                             Layout.fillWidth: true

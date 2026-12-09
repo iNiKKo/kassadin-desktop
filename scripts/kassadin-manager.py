@@ -35,9 +35,9 @@ MODULES = [
     {"id": "plasmoid-stash", "name": "Desktop Stash Folder", "cat": "WIDGETS", "desc": "Collapsible desktop file stash tile."},
     {"id": "plasmoid-nodes", "name": "NODES // SSH & Remote", "cat": "WIDGETS", "desc": "Customizable SSH & Remote Desktop quick-launch nodes widget."},
     {"id": "plasmoid-stamp", "name": "Wallpaper Stamp", "cat": "WIDGETS", "desc": "Bottom-right architectural ARCH // PLASMA 6 & live kernel watermark."},
-    {"id": "kwin-nudge", "name": "KWin Spatial Grid & Anim 0.25x", "cat": "SYSTEM", "desc": "2..N spatial window grid, edge docking, slot restore, 1-above-instant animations."},
+    {"id": "kwin-nudge", "name": "KWin Spatial Grid & Anim 0.25x (Not Recommended)", "cat": "EXPERIMENTAL", "desc": "Experimental spatial window grid & edge docking. Not recommended for general use."},
     {"id": "pipewire-lowlat", "name": "PipeWire 256q + BT Guard", "cat": "SYSTEM", "desc": "Sets PipeWire default quantum to 256 (~5.3ms) & prevents BT call-mode drop."},
-    {"id": "game-boost", "name": "Game Target Boost + LatencyMon", "cat": "EXPERIMENTAL", "desc": "Window-targeted FPS/latency booster + eBPF LatencyMon right-side HUD widget."},
+    {"id": "game-boost", "name": "Game Target Boost + LatencyMon", "cat": "WIDGETS", "desc": "Window-targeted FPS/latency booster + eBPF LatencyMon right-side HUD widget."},
 ]
 
 
@@ -514,11 +514,25 @@ if (wantLeft.length > 0 || wantTop.length > 0) {{
 var d = desktops()[0];
 if (d) {{
     var keepStash = wantDesk.indexOf("org.kassadin.stash") !== -1;
+    var keepRightHud = wantDesk.indexOf("org.kassadin.righthud") !== -1;
+    var keepStamp = wantDesk.indexOf("org.kassadin.stamp") !== -1;
+    var hasRightHud = false;
+    var hasStamp = false;
     var activeStashIds = [];
     var savedRightCfg = {{}};
     var rightKeys = ["nodesJson", "metricOrder", "showCpu", "showMem", "showGpu", "showGpuTemp", "showGpu2", "showGpu2Temp", "showTemp", "showNet", "showDisk", "showUsb"];
     var dws = d.widgets();
     for (var i = dws.length - 1; i >= 0; i--) {{
+        if (dws[i].type === "org.kassadin.righthud" && keepRightHud) {{
+            dws[i].currentConfigGroup = ["General"];
+            dws[i].writeConfig("enabledWidgets", rightModsStr);
+            hasRightHud = true;
+            continue;
+        }}
+        if (dws[i].type === "org.kassadin.stamp" && keepStamp) {{
+            hasStamp = true;
+            continue;
+        }}
         if (dws[i].type === "org.kassadin.nodes" || dws[i].type === "org.kassadin.telemetry" || dws[i].type === "org.kassadin.righthud") {{
             dws[i].currentConfigGroup = ["General"];
             for (var rk = 0; rk < rightKeys.length; rk++) {{
@@ -564,6 +578,8 @@ if (d) {{
                 d.addWidget("org.kassadin.stash", 32, 32, 112, 80);
             }}
         }} else {{
+            if (t === "org.kassadin.righthud" && hasRightHud) continue;
+            if (t === "org.kassadin.stamp" && hasStamp) continue;
             var p = pos[t];
             var nw = d.addWidget(t, p[0], p[1], p[2], p[3]);
             if (t === "org.kassadin.righthud") {{
@@ -1006,7 +1022,7 @@ HTML_PAGE = """<!doctype html>
 
 <script>
 let DATA = null, SEL = new Set(), CAT = 'ALL';
-const CAT_LABELS = { VISUAL: '01 // VISUAL & THEME', WIDGETS: '02 // WIDGETS & PANELS', SYSTEM: '03 // SYSTEM & PERFORMANCE', EXPERIMENTAL: '04 // EXPERIMENTAL' };
+const CAT_LABELS = { VISUAL: '01 // VISUAL & THEME', WIDGETS: '02 // WIDGETS & PANELS', SYSTEM: '03 // SYSTEM & PERFORMANCE', EXPERIMENTAL: '04 // EXPERIMENTAL (NOT RECOMMENDED)' };
 
 const REAL_SHOTS = new Set(['wallpaper','plasmoid-topclock','plasmoid-controls','plasmoid-rail','plasmoid-launcher','plasmoid-telemetry','plasmoid-sysstatus','plasmoid-notifications','plasmoid-stash','plasmoid-nodes','plasmoid-stamp','game-boost']);
 

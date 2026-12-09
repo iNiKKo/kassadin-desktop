@@ -3,6 +3,7 @@ import QtQuick.Layouts
 import QtQuick.Window
 import org.kde.plasma.plasmoid
 import org.kde.plasma.core as PlasmaCore
+import org.kde.plasma.plasma5support as P5
 import org.kde.kirigami as Kirigami
 import org.kde.notificationmanager as NotificationManager
 
@@ -36,6 +37,25 @@ PlasmoidItem {
         }
         notifSettings.save()
         updateDnd()
+    }
+
+    P5.DataSource {
+        id: exec
+        engine: "executable"
+        connectedSources: []
+        onNewData: function(src) { disconnectSource(src) }
+        function run(cmd) { connectSource(cmd) }
+    }
+
+    function activateNotification(modelObj, idx, itemModel) {
+        if (itemModel.hasDefaultAction) {
+            modelObj.invokeDefaultAction(idx)
+        } else if (itemModel.actionNames && itemModel.actionNames.length > 0) {
+            modelObj.invokeAction(idx, itemModel.actionNames[0])
+        } else if (itemModel.desktopEntry) {
+            var safe = String(itemModel.desktopEntry).replace(/"/g, "")
+            exec.run("setsid -f gtk-launch \"" + safe + "\" >/dev/null 2>&1 </dev/null")
+        }
     }
 
     // Active popup notifications (unexpired, non-dismissed)
@@ -205,6 +225,7 @@ PlasmoidItem {
 
                     ColumnLayout {
                         id: toastCol
+                        z: 1
                         anchors.fill: parent
                         anchors.leftMargin: 13
                         anchors.rightMargin: 10
@@ -226,6 +247,7 @@ PlasmoidItem {
                             }
                             Rectangle {
                                 width: 18; height: 18
+                                z: 5
                                 color: closeMouse.containsMouse ? "#FF6200" : "#25282C"
                                 Text {
                                     anchors.centerIn: parent
@@ -272,13 +294,14 @@ PlasmoidItem {
                     }
 
                     MouseArea {
+                        id: toastClickMa
                         anchors.fill: parent
-                        z: -1
+                        z: 0
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
                         onClicked: {
                             var idx = popupModel.index(toast.index, 0)
-                            if (toast.model.hasDefaultAction) {
-                                popupModel.invokeDefaultAction(idx)
-                            }
+                            root.activateNotification(popupModel, idx, toast.model)
                             popupModel.expire(idx)
                         }
                     }
@@ -410,12 +433,26 @@ PlasmoidItem {
                                 required property var model
                                 width: histList.width
                                 height: hInner.implicitHeight + 14
-                                color: "#191B1D"
+                                color: hItemMa.containsMouse ? "#202326" : "#191B1D"
                                 border.width: 1
-                                border.color: "#2F3236"
+                                border.color: hItemMa.containsMouse ? "#FF6200" : "#2F3236"
+
+                                MouseArea {
+                                    id: hItemMa
+                                    anchors.fill: parent
+                                    z: 0
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: {
+                                        var idx = historyModel.index(hItem.index, 0)
+                                        root.activateNotification(historyModel, idx, hItem.model)
+                                        root.historyOpen = false
+                                    }
+                                }
 
                                 ColumnLayout {
                                     id: hInner
+                                    z: 1
                                     anchors.fill: parent
                                     anchors.margins: 7
                                     spacing: 2
@@ -432,6 +469,7 @@ PlasmoidItem {
                                         }
                                         Rectangle {
                                             width: 18; height: 18
+                                            z: 5
                                             color: hCloseMa.containsMouse ? "#FF6200" : "#25282C"
                                             Text {
                                                 anchors.centerIn: parent

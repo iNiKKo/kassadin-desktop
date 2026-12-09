@@ -61,7 +61,8 @@ PlasmoidItem {
             + "find_first() { for d in \"$@\"; do for dir in \"$HOME/.local/share/applications\" \"$HOME/.local/share/flatpak/exports/share/applications\" \"/var/lib/flatpak/exports/share/applications\" \"/usr/share/applications\"; do if [ -f \"$dir/$d\" ]; then echo \"applications:$d\"; return 0; fi; done; done; }\n"
             + "find_first Alacritty.desktop alacritty.desktop kitty.desktop com.mitchellh.ghostty.desktop org.wezfurlong.wezterm.desktop org.kde.konsole.desktop\n"
             + "find_first org.kde.dolphin.desktop thunar.desktop nemo.desktop pcmanfm-qt.desktop org.gnome.Nautilus.desktop\n"
-            + "find_first zen.desktop app.zen_browser.zen.desktop zen-browser.desktop firefox.desktop librewolf.desktop chromium.desktop google-chrome.desktop brave-browser.desktop\n"
+            + "DEF_BR=$(xdg-settings get default-web-browser 2>/dev/null || true)\n"
+            + "find_first \"$DEF_BR\" zen.desktop app.zen_browser.zen.desktop zen-browser.desktop org.mozilla.firefox.desktop firefox.desktop io.gitlab.librewolf-community.desktop librewolf.desktop chromium.desktop com.google.Chrome.desktop google-chrome.desktop com.brave.Browser.desktop brave-browser.desktop\n"
             + "'")
     }
 
