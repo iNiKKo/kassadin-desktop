@@ -65,6 +65,16 @@ PlasmoidItem {
         }
 
         Loader {
+            id: serversLoader
+            active: root.hasMod("servers")
+            visible: active
+            width: 368
+            height: item ? item.targetH : 0
+            source: Qt.resolvedUrl("../../../org.kassadin.servers/contents/ui/Content.qml")
+            onLoaded: if (item) item.cfg = Plasmoid.configuration
+        }
+
+        Loader {
             id: boostLoader
             active: root.hasMod("gameboost")
             visible: active

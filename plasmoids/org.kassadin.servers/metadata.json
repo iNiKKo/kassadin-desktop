@@ -1,0 +1,18 @@
+{
+  "KPackageStructure": "Plasma/Applet",
+  "KPlugin": {
+    "Authors": [
+      {
+        "Name": "KASSADIN"
+      }
+    ],
+    "Category": "System Information",
+    "Description": "Game servers and host services: live status, in-widget console, start/stop/restart. Reads the local servers API.",
+    "Icon": "network-server",
+    "Id": "org.kassadin.servers",
+    "Name": "SERVERS // CONTROL",
+    "Version": "1.0"
+  },
+  "X-Plasma-API": "declarativeappletscript",
+  "X-Plasma-API-Minimum-Version": "6.0"
+}

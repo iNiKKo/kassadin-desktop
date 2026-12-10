@@ -34,6 +34,7 @@ MODULES = [
     {"id": "plasmoid-notifications", "name": "Notifications & DND", "cat": "WIDGETS", "desc": "Top-right 0px floating toasts with Wayland zero-height crash guard."},
     {"id": "plasmoid-stash", "name": "Desktop Stash Folder", "cat": "WIDGETS", "desc": "Collapsible desktop file stash tile."},
     {"id": "plasmoid-nodes", "name": "NODES // SSH & Remote", "cat": "WIDGETS", "desc": "Customizable SSH & Remote Desktop quick-launch nodes widget."},
+    {"id": "plasmoid-servers", "name": "SERVERS // Control", "cat": "WIDGETS", "desc": "Game servers and services: live status, in-widget console, start/stop/restart."},
     {"id": "plasmoid-stamp", "name": "Wallpaper Stamp", "cat": "WIDGETS", "desc": "Bottom-right architectural ARCH // PLASMA 6 & live kernel watermark."},
     {"id": "kwin-nudge", "name": "KWin Spatial Grid & Anim 0.25x (Not Recommended)", "cat": "EXPERIMENTAL", "desc": "Experimental spatial window grid & edge docking. Not recommended for general use."},
     {"id": "pipewire-lowlat", "name": "PipeWire 256q + BT Guard", "cat": "SYSTEM", "desc": "Sets PipeWire default quantum to 256 (~5.3ms) & prevents BT call-mode drop."},
@@ -416,6 +417,7 @@ def apply_modules(selected_ids, manage_plasma=True):
             ("plasmoid-telemetry", "telemetry"),
             ("plasmoid-sysstatus", "sysstatus"),
             ("plasmoid-nodes", "nodes"),
+            ("plasmoid-servers", "servers"),
             ("game-boost", "gameboost"),
         ] if mid in sel]
         rh_dst = os.path.join(DATA_DIR, "plasma/plasmoids/org.kassadin.righthud")
