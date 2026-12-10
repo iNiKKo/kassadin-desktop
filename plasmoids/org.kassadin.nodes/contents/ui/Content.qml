@@ -299,12 +299,11 @@ Item {
     component RowBtn: Rectangle {
         id: btn
         property string label: ""
-        property bool danger: false
         property bool armed: false
         signal activated()
         implicitWidth: Math.max(30, txt.implicitWidth + 24)
         height: 22
-        color: ma.containsMouse ? (danger ? "#D14343" : "#FF6200") : "#25282C"
+        color: ma.containsMouse ? "#FF6200" : "#25282C"
         Text {
             id: txt
             anchors.centerIn: parent
@@ -369,11 +368,6 @@ Item {
                     font.family: "IBM Plex Mono"
                     font.pixelSize: 9
                     color: "#D14343"
-                }
-                RowBtn {
-                    visible: root.consoleOpen
-                    label: "CLOSE"
-                    onActivated: root.consoleOpen = false
                 }
                 Rectangle {
                     opacity: (cardHover.hovered || root.editOpen) && !root.consoleOpen ? 1.0 : 0.0
@@ -595,19 +589,23 @@ Item {
 
                                 RowBtn {
                                     Layout.preferredWidth: 58
-                                    label: "CONSOLE"
-                                    onActivated: root.openConsole(modelData.host, modelData)
+                                    readonly property bool isOpen: root.consoleOpen
+                                        && root.consoleHost === modelData.host
+                                        && root.consoleUnit === modelData.unit
+                                    label: isOpen ? "CLOSE" : "CONSOLE"
+                                    onActivated: {
+                                        if (isOpen) root.consoleOpen = false
+                                        else root.openConsole(modelData.host, modelData)
+                                    }
                                 }
                                 RowBtn {
                                     Layout.preferredWidth: 58
-                                    danger: true
                                     armed: root.confirmKey === modelData.host + "|" + modelData.unit + "|restart"
                                     label: "REBOOT"
                                     onActivated: root.act(modelData.host, modelData, "restart")
                                 }
                                 RowBtn {
                                     Layout.preferredWidth: 58
-                                    danger: modelData.state === "active"
                                     armed: root.confirmKey === modelData.host + "|" + modelData.unit + "|stop"
                                     label: modelData.state === "active" ? "STOP" : "START"
                                     onActivated: {
