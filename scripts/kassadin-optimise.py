@@ -258,7 +258,7 @@ def check_boot_fallback(_item):
     if bl == "systemd-boot-uki":
         return "unsupported", "UKI: update is not implemented", False
     if bl == "limine":
-        return "unsupported", "Limine: manual fallback only", False
+        return "unsupported", "Limine: manual only", False
     if bl == "grub":
         return "unsupported", "GRUB: update is not implemented", False
     return "unsupported", "unknown bootloader", False
@@ -324,7 +324,7 @@ def check_fs_btrfs(_item):
     if fs != "btrfs":
         return "unsupported", f"root is {fs}", False
     if shutil.which("snapper"):
-        return "ok", "btrfs + snapper", False
+        return "ok", "btrfs", False
     return "drift", "btrfs without snapper", False
 
 
@@ -396,7 +396,7 @@ def check_cachyos_baseline(_item):
     if package_installed("cachyos-settings") is not True:
         return "drift", "cachyos-settings missing", False
     sw = sysctl_value("vm.swappiness")
-    return "distro", f"CachyOS defaults · swappiness {sw}", False
+    return "distro", f"swappiness {sw}", False
 
 
 def check_limine_snapshots(_item):
@@ -502,7 +502,7 @@ def evaluate(profile):
     elif counts["conflict"]:
         state = "CONFLICT"
     else:
-        state = f"{actionable} ITEMS"
+        state = "1 ITEM" if actionable == 1 else f"{actionable} ITEMS"
 
     return {
         "profile": profile.get("id", os.path.basename(profile["_path"]).replace(".json", "")),
