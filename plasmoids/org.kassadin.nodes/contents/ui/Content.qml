@@ -303,7 +303,7 @@ Item {
         property bool danger: false
         property bool armed: false
         signal activated()
-        implicitWidth: Math.max(30, txt.implicitWidth + 12)
+        implicitWidth: Math.max(30, txt.implicitWidth + 24)
         height: 22
         color: ma.containsMouse ? (danger ? "#D14343" : "#FF6200") : "#25282C"
         Text {
@@ -564,17 +564,36 @@ Item {
                         model: parent.host ? (parent.host.games || []) : []
                         delegate: Rectangle {
                             required property var modelData
+                            required property int index
                             Layout.fillWidth: true
                             Layout.leftMargin: 14
-                            height: 28
+                            height: 32
                             color: "#0E0F10"
                             border.color: "#26292D"
                             border.width: 1
 
+                            property bool isLast: index === (parent.host ? parent.host.games.length : 0) - 1
+
+                            // tree connector: drop from parent dot, turn into this row
+                            Rectangle {
+                                x: -3.5
+                                y: -2
+                                width: 1
+                                height: parent.isLast ? 18 : 34
+                                color: "#2F3236"
+                            }
+                            Rectangle {
+                                x: -3.5
+                                y: 15.5
+                                width: 13.5
+                                height: 1
+                                color: "#2F3236"
+                            }
+
                             RowLayout {
                                 anchors.fill: parent
                                 anchors.leftMargin: 8
-                                anchors.rightMargin: 4
+                                anchors.rightMargin: 6
                                 spacing: 5
 
                                 Rectangle { width: 4; height: 4; color: root.stateColor(modelData.state) }
@@ -594,7 +613,7 @@ Item {
                                     text: root.stateText(modelData.state) +
                                           (root.fmtUp(modelData.uptime) ? " · " + root.fmtUp(modelData.uptime) : "")
                                     font.family: "IBM Plex Mono"
-                                    font.pixelSize: 8
+                                    font.pixelSize: 10
                                     color: "#7A7E78"
                                 }
 
@@ -625,12 +644,31 @@ Item {
                         model: parent.host ? (parent.host.services || []) : []
                         delegate: Rectangle {
                             required property var modelData
+                            required property int index
                             Layout.fillWidth: true
                             Layout.leftMargin: 14
-                            height: 28
+                            height: 32
                             color: "#0E0F10"
                             border.color: "#26292D"
                             border.width: 1
+
+                            property bool isLast: index === (parent.host ? parent.host.services.length : 0) - 1
+
+                            // tree connector: drop from parent dot, turn into this row
+                            Rectangle {
+                                x: -3.5
+                                y: -2
+                                width: 1
+                                height: parent.isLast ? 18 : 34
+                                color: "#2F3236"
+                            }
+                            Rectangle {
+                                x: -3.5
+                                y: 15.5
+                                width: 13.5
+                                height: 1
+                                color: "#2F3236"
+                            }
 
                             RowLayout {
                                 anchors.fill: parent
@@ -655,7 +693,7 @@ Item {
                                     text: root.stateText(modelData.state) +
                                           (root.fmtUp(modelData.uptime) ? " · " + root.fmtUp(modelData.uptime) : "")
                                     font.family: "IBM Plex Mono"
-                                    font.pixelSize: 8
+                                    font.pixelSize: 10
                                     color: "#7A7E78"
                                 }
                             }
