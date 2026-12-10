@@ -3,7 +3,6 @@ import QtQuick.Layouts
 import QtQuick.Controls as QQC2
 import QtCore
 import org.kde.plasma.plasma5support as P5
-import org.kde.kirigami as Kirigami
 
 Item {
     property var cfg: ({ nodesJson: '[]', diagOpen: false })
@@ -325,34 +324,6 @@ Item {
         }
     }
 
-    component IconBtn: Rectangle {
-        id: ibtn
-        property string icon: ""
-        property string tip: ""
-        property bool danger: false
-        property bool armed: false
-        signal activated()
-        implicitWidth: 22
-        height: 22
-        color: ibtnMa.containsMouse || armed ? (danger || armed ? "#D14343" : "#FF6200") : "#25282C"
-        Kirigami.Icon {
-            anchors.centerIn: parent
-            width: 12
-            height: 12
-            source: ibtn.icon
-            color: (ibtnMa.containsMouse || ibtn.armed) ? "#121314" : "#D6D8D2"
-        }
-        MouseArea {
-            id: ibtnMa
-            anchors.fill: parent
-            hoverEnabled: true
-            cursorShape: Qt.PointingHandCursor
-            onClicked: ibtn.activated()
-        }
-        QQC2.ToolTip.visible: ibtnMa.containsMouse
-        QQC2.ToolTip.text: ibtn.armed ? "CLICK AGAIN TO CONFIRM" : ibtn.tip
-    }
-
     Rectangle {
         id: card
         anchors.right: parent.right
@@ -566,8 +537,8 @@ Item {
                             required property var modelData
                             required property int index
                             Layout.fillWidth: true
-                            Layout.leftMargin: 14
-                            height: 32
+                            Layout.leftMargin: 20
+                            height: 34
                             color: "#0E0F10"
                             border.color: "#26292D"
                             border.width: 1
@@ -576,16 +547,16 @@ Item {
 
                             // tree connector: drop from parent dot, turn into this row
                             Rectangle {
-                                x: -3.5
+                                x: -9.5
                                 y: -2
                                 width: 1
-                                height: parent.isLast ? 18 : 34
+                                height: parent.isLast ? 19 : 36
                                 color: "#2F3236"
                             }
                             Rectangle {
-                                x: -3.5
-                                y: 15.5
-                                width: 13.5
+                                x: -9.5
+                                y: 16.5
+                                width: 20
                                 height: 1
                                 color: "#2F3236"
                             }
@@ -594,40 +565,51 @@ Item {
                                 anchors.fill: parent
                                 anchors.leftMargin: 8
                                 anchors.rightMargin: 6
-                                spacing: 5
+                                spacing: 6
 
-                                Rectangle { width: 4; height: 4; color: root.stateColor(modelData.state) }
+                                Rectangle { width: 5; height: 5; color: root.stateColor(modelData.state) }
 
-                                Text {
+                                ColumnLayout {
                                     Layout.fillWidth: true
-                                    text: modelData.name
-                                    font.family: "Chakra Petch"
-                                    font.pixelSize: 10
-                                    font.weight: Font.Bold
-                                    font.letterSpacing: 1
-                                    color: "#C9CCC5"
-                                    elide: Text.ElideRight
+                                    spacing: 0
+                                    Text {
+                                        Layout.fillWidth: true
+                                        text: modelData.name
+                                        font.family: "Chakra Petch"
+                                        font.pixelSize: 11
+                                        font.weight: Font.Bold
+                                        font.letterSpacing: 1
+                                        color: "#C9CCC5"
+                                        elide: Text.ElideRight
+                                    }
+                                    Text {
+                                        Layout.fillWidth: true
+                                        text: root.stateText(modelData.state) +
+                                              (root.fmtUp(modelData.uptime) ? " · " + root.fmtUp(modelData.uptime) : "")
+                                        font.family: "IBM Plex Mono"
+                                        font.pixelSize: 9
+                                        color: "#7A7E78"
+                                        elide: Text.ElideRight
+                                    }
                                 }
 
-                                Text {
-                                    text: root.stateText(modelData.state) +
-                                          (root.fmtUp(modelData.uptime) ? " · " + root.fmtUp(modelData.uptime) : "")
-                                    font.family: "IBM Plex Mono"
-                                    font.pixelSize: 10
-                                    color: "#7A7E78"
+                                RowBtn {
+                                    Layout.preferredWidth: 58
+                                    label: "CONSOLE"
+                                    onActivated: root.openConsole(modelData.host, modelData)
                                 }
-
-                                RowBtn { label: "CONSOLE"; onActivated: root.openConsole(modelData.host, modelData) }
-                                IconBtn {
-                                    icon: "system-reboot"; tip: "RESTART"
+                                RowBtn {
+                                    Layout.preferredWidth: 58
                                     danger: true
                                     armed: root.confirmKey === modelData.host + "|" + modelData.unit + "|restart"
+                                    label: "REBOOT"
                                     onActivated: root.act(modelData.host, modelData, "restart")
                                 }
-                                IconBtn {
-                                    icon: modelData.state === "active" ? "system-shutdown" : "media-playback-start"
-                                    tip: modelData.state === "active" ? "STOP" : "START"
+                                RowBtn {
+                                    Layout.preferredWidth: 58
                                     danger: modelData.state === "active"
+                                    armed: root.confirmKey === modelData.host + "|" + modelData.unit + "|stop"
+                                    label: modelData.state === "active" ? "STOP" : "START"
                                     onActivated: {
                                         if (modelData.state === "active")
                                             root.act(modelData.host, modelData, "stop")
@@ -646,8 +628,8 @@ Item {
                             required property var modelData
                             required property int index
                             Layout.fillWidth: true
-                            Layout.leftMargin: 14
-                            height: 32
+                            Layout.leftMargin: 20
+                            height: 34
                             color: "#0E0F10"
                             border.color: "#26292D"
                             border.width: 1
@@ -656,16 +638,16 @@ Item {
 
                             // tree connector: drop from parent dot, turn into this row
                             Rectangle {
-                                x: -3.5
+                                x: -9.5
                                 y: -2
                                 width: 1
-                                height: parent.isLast ? 18 : 34
+                                height: parent.isLast ? 19 : 36
                                 color: "#2F3236"
                             }
                             Rectangle {
-                                x: -3.5
-                                y: 15.5
-                                width: 13.5
+                                x: -9.5
+                                y: 16.5
+                                width: 20
                                 height: 1
                                 color: "#2F3236"
                             }
@@ -676,25 +658,30 @@ Item {
                                 anchors.rightMargin: 6
                                 spacing: 6
 
-                                Rectangle { width: 4; height: 4; color: root.stateColor(modelData.state) }
+                                Rectangle { width: 5; height: 5; color: root.stateColor(modelData.state) }
 
-                                Text {
+                                ColumnLayout {
                                     Layout.fillWidth: true
-                                    text: modelData.name
-                                    font.family: "Chakra Petch"
-                                    font.pixelSize: 10
-                                    font.weight: Font.Bold
-                                    font.letterSpacing: 1
-                                    color: "#C9CCC5"
-                                    elide: Text.ElideRight
-                                }
-
-                                Text {
-                                    text: root.stateText(modelData.state) +
-                                          (root.fmtUp(modelData.uptime) ? " · " + root.fmtUp(modelData.uptime) : "")
-                                    font.family: "IBM Plex Mono"
-                                    font.pixelSize: 10
-                                    color: "#7A7E78"
+                                    spacing: 0
+                                    Text {
+                                        Layout.fillWidth: true
+                                        text: modelData.name
+                                        font.family: "Chakra Petch"
+                                        font.pixelSize: 11
+                                        font.weight: Font.Bold
+                                        font.letterSpacing: 1
+                                        color: "#C9CCC5"
+                                        elide: Text.ElideRight
+                                    }
+                                    Text {
+                                        Layout.fillWidth: true
+                                        text: root.stateText(modelData.state) +
+                                              (root.fmtUp(modelData.uptime) ? " · " + root.fmtUp(modelData.uptime) : "")
+                                        font.family: "IBM Plex Mono"
+                                        font.pixelSize: 9
+                                        color: "#7A7E78"
+                                        elide: Text.ElideRight
+                                    }
                                 }
                             }
                         }
