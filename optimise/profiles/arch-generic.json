@@ -1,0 +1,67 @@
+{
+  "id": "arch-generic",
+  "label": "Arch desktop",
+  "detect": { "os_id": ["arch"] },
+  "items": [
+    {
+      "id": "zram.zswap",
+      "section": "system",
+      "title": "Compressed swap",
+      "kind": "zram_zswap",
+      "owner": "kassadin",
+      "risk": "low",
+      "reboot": false,
+      "actionable": false
+    },
+    {
+      "id": "boot.fallback",
+      "section": "boot",
+      "title": "Boot fallback",
+      "kind": "boot_fallback",
+      "owner": "kassadin",
+      "risk": "high",
+      "reboot": false,
+      "actionable": false
+    },
+    {
+      "id": "boot.cmdline",
+      "section": "boot",
+      "title": "Kernel cmdline",
+      "kind": "boot_cmdline",
+      "owner": "kassadin",
+      "risk": "high",
+      "reboot": true,
+      "actionable": true
+    },
+    {
+      "id": "fs.noatime",
+      "section": "system",
+      "title": "Root noatime",
+      "kind": "fs_noatime",
+      "owner": "kassadin",
+      "risk": "low",
+      "reboot": false,
+      "actionable": false
+    },
+    {
+      "id": "sched.scx",
+      "section": "system",
+      "title": "sched_ext",
+      "kind": "sched_scx",
+      "owner": "kassadin",
+      "risk": "low",
+      "reboot": false,
+      "actionable": false
+    },
+    {
+      "id": "power.profile",
+      "section": "system",
+      "title": "Power profile",
+      "kind": "power_profile",
+      "owner": "kassadin",
+      "risk": "low",
+      "reboot": false,
+      "actionable": false
+    }
+  ]
+}

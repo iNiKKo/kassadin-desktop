@@ -37,7 +37,8 @@ MODULES = [
     {"id": "plasmoid-stamp", "name": "Wallpaper Stamp", "cat": "WIDGETS", "desc": "Bottom-right architectural ARCH // PLASMA 6 & live kernel watermark."},
     {"id": "kwin-nudge", "name": "KWin Spatial Grid & Anim 0.25x (Not Recommended)", "cat": "EXPERIMENTAL", "desc": "Experimental spatial window grid & edge docking. Not recommended for general use."},
     {"id": "pipewire-lowlat", "name": "PipeWire 256q + BT Guard", "cat": "SYSTEM", "desc": "Sets PipeWire default quantum to 256 (~5.3ms) & prevents BT call-mode drop."},
-    {"id": "game-boost", "name": "Game Target Boost + LatencyMon", "cat": "WIDGETS", "desc": "Window-targeted FPS/latency booster + eBPF LatencyMon right-side HUD widget."},
+    {"id": "system-optimise", "name": "SYSTEM // OPTIMISE", "cat": "SYSTEM", "desc": "Profile-based FPS/latency engine: kernel/network sysctl, zram/zswap, scx_lavd, boot-counting fallback, snapshot/revert. Arch + CachyOS; Limine/UKI boot is detect-only. Server installs the CLI/profile without Plasma."},
+    {"id": "game-boost", "name": "Game Target Boost + Optimiser", "cat": "WIDGETS", "desc": "Window-targeted FPS/latency booster + right-side HUD with SYSTEM // OPTIMISE status, apply and revert."},
 ]
 
 
@@ -158,6 +159,14 @@ def is_installed(mid):
         return os.path.exists(os.path.join(CFG_DIR, "pipewire/pipewire.conf.d/99-kassadin-lowlatency.conf"))
     if mid == "game-boost":
         return os.path.exists(os.path.join(CFG_DIR, "kassadin-boost-enabled"))
+    if mid == "system-optimise":
+        return (
+            os.path.exists(os.path.join(REPO_DIR, "scripts", "kassadin-optimise.py"))
+            and (
+                os.path.exists(os.path.join(CFG_DIR, "kassadin-optimise-enabled"))
+                or os.path.exists(os.path.join(CFG_DIR, "kassadin-boost-enabled"))
+            )
+        )
     return False
 
 
@@ -378,12 +387,26 @@ def apply_modules(selected_ids, manage_plasma=True):
                 else:
                     remove_path(p1)
                     remove_path(p2)
+            elif mid == "system-optimise":
+                flag = os.path.join(CFG_DIR, "kassadin-optimise-enabled")
+                script = os.path.join(REPO_DIR, "scripts", "kassadin-optimise.py")
+                if en:
+                    if not os.path.exists(script):
+                        raise FileNotFoundError(script)
+                    os.makedirs(CFG_DIR, exist_ok=True)
+                    os.chmod(script, 0o755)
+                    open(flag, "w").write("1\n")
+                else:
+                    remove_path(flag)
             elif mid == "game-boost":
                 flag = os.path.join(CFG_DIR, "kassadin-boost-enabled")
                 gb_dst = os.path.join(DATA_DIR, "plasma/plasmoids/org.kassadin.gameboost")
                 if en:
                     os.makedirs(CFG_DIR, exist_ok=True)
                     open(flag, "w").write("1\n")
+                    optimise_script = os.path.join(REPO_DIR, "scripts", "kassadin-optimise.py")
+                    if os.path.exists(optimise_script):
+                        os.chmod(optimise_script, 0o755)
                     ensure_link(os.path.join(REPO_DIR, "plasmoids/org.kassadin.gameboost"), gb_dst)
                 else:
                     remove_path(flag)
@@ -1024,7 +1047,7 @@ HTML_PAGE = """<!doctype html>
 let DATA = null, SEL = new Set(), CAT = 'ALL';
 const CAT_LABELS = { VISUAL: '01 // VISUAL & THEME', WIDGETS: '02 // WIDGETS & PANELS', SYSTEM: '03 // SYSTEM & PERFORMANCE', EXPERIMENTAL: '04 // EXPERIMENTAL (NOT RECOMMENDED)' };
 
-const REAL_SHOTS = new Set(['wallpaper','plasmoid-topclock','plasmoid-controls','plasmoid-rail','plasmoid-launcher','plasmoid-telemetry','plasmoid-sysstatus','plasmoid-notifications','plasmoid-stash','plasmoid-nodes','plasmoid-stamp','game-boost']);
+const REAL_SHOTS = new Set(['wallpaper','plasmoid-topclock','plasmoid-controls','plasmoid-rail','plasmoid-launcher','plasmoid-telemetry','plasmoid-sysstatus','plasmoid-notifications','plasmoid-stash','plasmoid-nodes','plasmoid-stamp']);
 
 function previewHtml(id, a) {
   if (a && REAL_SHOTS.has(id)) {
@@ -1050,6 +1073,8 @@ function previewHtml(id, a) {
     case 'plasmoid-stash': return `<div style="width:52px;height:36px;background:${bg};border:1px solid ${acc};border-radius:${rad};display:flex;align-items:center;justify-content:center;font-size:7px;color:${txt}">${a?'STASH_01':'Folder'}</div>`;
     case 'plasmoid-nodes': return `<div style="width:100%;height:38px;background:${bg};border:${brd};border-radius:${rad};padding:4px 6px;display:flex;justify-content:space-between;align-items:center;font-size:7px;color:${txt}"><span>SERVER-01</span><span style="color:${acc}">${a?'SSH | REMOTE':'Connect'}</span></div>`;
     case 'plasmoid-stamp': return `<div style="width:100%;height:38px;background:#121314;border:${brd};position:relative">${a?'<span style="position:absolute;right:5px;bottom:4px;font-size:7px;color:#FF6200">ARCH // PLASMA 6</span>':'<span style="font-size:7px;color:#555">(empty)</span>'}</div>`;
+    case 'system-optimise': return `<div style="width:100%;height:38px;background:${bg};border:1px solid ${a?'#FF6200':'#4D5359'};padding:4px 6px;font-size:7px;color:${txt}"><div style="display:flex;justify-content:space-between"><span>SYSTEM // OPTIMISE</span><span style="color:${a?'#60B280':'#7A7E78'}">${a?'OPTIMAL':'STOCK'}</span></div><div style="margin-top:4px;display:flex;gap:2px">${Array.from({length:8},()=>`<i style="flex:1;height:4px;background:${a?'#FF6200':'#31363B'}"></i>`).join('')}</div></div>`;
+    case 'game-boost': return `<div style="width:100%;height:38px;background:${bg};border:1px solid ${a?'#FF6200':'#4D5359'};padding:4px 6px;font-size:7px;color:${txt}"><div style="display:flex;justify-content:space-between"><span>SYSTEM // OPTIMISE</span><span style="color:${a?'#60B280':'#7A7E78'}">${a?'OPTIMAL':'STOCK'}</span></div><div style="display:flex;justify-content:space-between;margin-top:3px;color:${a?'#FF6200':'#7A7E78'}"><span>GAME // TARGET BOOST</span><span>${a?'SCX_LAVD':'DEFAULT'}</span></div></div>`;
     case 'kwin-nudge': return `<div style="width:100%;height:38px;background:#101113;border:1px solid #26292D;padding:3px;display:grid;grid-template-columns:1fr 1fr;gap:3px"><div style="border:1px solid ${acc};border-radius:${rad}"></div><div style="display:grid;grid-template-rows:1fr 1fr;gap:2px"><div style="border:1px solid #3A3D42"></div><div style="border:1px solid #3A3D42"></div></div></div>`;
     default: return `<div style="font-size:8px;color:${acc}">${a?'256q (5.3ms)':'1024q (21.3ms)'}</div>`;
   }
@@ -1101,7 +1126,7 @@ function render() {
       const on = SEL.has(m.id);
       const c = document.createElement('div'); c.className = 'card' + (on ? ' sel' : '');
       c.onclick = () => toggle(m.id);
-      const isAdditive = (m.cat === 'WIDGETS' || m.id === 'wallpaper' || m.id === 'game-boost');
+      const isAdditive = (m.cat === 'WIDGETS' || m.id === 'wallpaper' || m.id === 'game-boost' || m.id === 'system-optimise');
       const prevBlock = isAdditive
         ? `<div class="prev single"><div class="shot aft"><div class="slbl"><span>PREVIEW</span><span>KASSADIN</span></div><div class="sbox">${previewHtml(m.id, true)}</div></div></div>`
         : `<div class="prev"><div class="shot"><div class="slbl"><span>BEFORE</span><span>STOCK</span></div><div class="sbox">${previewHtml(m.id, false)}</div></div><div class="shot aft"><div class="slbl"><span>AFTER</span><span>KASSADIN</span></div><div class="sbox">${previewHtml(m.id, true)}</div></div></div>`;

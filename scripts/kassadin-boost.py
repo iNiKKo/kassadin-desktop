@@ -259,7 +259,7 @@ def get_status():
         "pw_quantum": pw_fq if pw_fq != "0" else pw_q,
         "bt_profile": bt_prof or "none",
         "baloo_suspended": baloo_susp,
-        "root_boosted": (dpm == "high" and nmi == "0"),
+        "root_boosted": active and dpm == "high" and nmi == "0",
         "bench_max_us": bench_max,
     }
 
@@ -458,13 +458,9 @@ def apply_root(enable=True):
                 f.write(epp + "\n")
         except Exception:
             pass
-    # Also ensure permanent sysctl defaults are active right now
-    if enable:
-        run(["sysctl", "-w", "vm.swappiness=10", "vm.stat_interval=10",
-             "vm.compaction_proactiveness=0", "kernel.nmi_watchdog=0",
-             "net.core.busy_poll=50", "net.core.busy_read=50"])
-        if os.path.exists("/proc/sys/kernel/split_lock_mitigate"):
-            run(["sysctl", "-w", "kernel.split_lock_mitigate=0"])
+    # Permanent sysctl tuning is owned by kassadin-optimise.py. Do not
+    # re-apply old hardcoded values here or the optimiser profile is undone
+    # every time a game starts.
 
 
 def main():

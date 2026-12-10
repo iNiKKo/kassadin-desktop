@@ -1,0 +1,87 @@
+{
+  "id": "cachyos-generic",
+  "label": "CachyOS desktop",
+  "detect": { "os_id": ["cachyos"] },
+  "items": [
+    {
+      "id": "cachyos.baseline",
+      "section": "system",
+      "title": "CachyOS baseline",
+      "kind": "cachyos_baseline",
+      "owner": "distro",
+      "risk": "low",
+      "reboot": false,
+      "actionable": false
+    },
+    {
+      "id": "zram.zswap",
+      "section": "system",
+      "title": "Compressed swap",
+      "kind": "zram_zswap",
+      "owner": "distro",
+      "risk": "low",
+      "reboot": false,
+      "actionable": false
+    },
+    {
+      "id": "fs.btrfs",
+      "section": "system",
+      "title": "Btrfs + snapper",
+      "kind": "fs_btrfs",
+      "owner": "distro",
+      "risk": "low",
+      "reboot": false,
+      "actionable": false
+    },
+    {
+      "id": "boot.fallback",
+      "section": "boot",
+      "title": "Boot fallback",
+      "kind": "boot_fallback",
+      "owner": "distro",
+      "risk": "high",
+      "reboot": false,
+      "actionable": false
+    },
+    {
+      "id": "boot.cmdline",
+      "section": "boot",
+      "title": "Kernel cmdline",
+      "kind": "boot_cmdline",
+      "owner": "distro",
+      "risk": "high",
+      "reboot": true,
+      "actionable": false
+    },
+    {
+      "id": "fs.noatime",
+      "section": "system",
+      "title": "Root noatime",
+      "kind": "fs_noatime",
+      "owner": "distro",
+      "risk": "low",
+      "reboot": false,
+      "actionable": false
+    },
+    {
+      "id": "sched.scx",
+      "section": "system",
+      "title": "sched_ext",
+      "kind": "sched_scx",
+      "owner": "distro",
+      "risk": "low",
+      "reboot": false,
+      "actionable": false
+    },
+    {
+      "id": "power.profile",
+      "section": "system",
+      "title": "Power profile",
+      "kind": "power_profile",
+      "owner": "distro",
+      "risk": "low",
+      "reboot": false,
+      "actionable": false
+    }
+  ]
+}

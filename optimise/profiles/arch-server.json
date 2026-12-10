@@ -1,0 +1,102 @@
+{
+  "id": "arch-server",
+  "label": "Arch server",
+  "detect": { "os_id": ["arch"], "role": "server" },
+  "items": [
+    {
+      "id": "sysctl.server",
+      "section": "system",
+      "title": "Server + network defaults",
+      "kind": "sysctl",
+      "owner": "kassadin",
+      "risk": "low",
+      "reboot": false,
+      "actionable": true,
+      "file": "/etc/sysctl.d/99-zz-kassadin-server.conf",
+      "wanted": {
+        "vm.swappiness": "10",
+        "vm.page-cluster": "0",
+        "vm.dirty_bytes": "268435456",
+        "vm.dirty_background_bytes": "67108864",
+        "vm.max_map_count": "1048576",
+        "kernel.sysrq": "1",
+        "kernel.panic": "10",
+        "kernel.kptr_restrict": "2",
+        "kernel.dmesg_restrict": "1",
+        "kernel.yama.ptrace_scope": "1",
+        "fs.inotify.max_user_instances": "1024",
+        "fs.inotify.max_user_watches": "524288",
+        "net.core.somaxconn": "4096",
+        "net.core.netdev_max_backlog": "16384",
+        "net.core.default_qdisc": "cake",
+        "net.ipv4.tcp_congestion_control": "bbr",
+        "net.ipv4.tcp_fastopen": "3",
+        "net.ipv4.tcp_slow_start_after_idle": "0",
+        "net.ipv4.tcp_notsent_lowat": "131072",
+        "net.ipv4.tcp_mtu_probing": "1",
+        "net.ipv4.tcp_fin_timeout": "15"
+      }
+    },
+    {
+      "id": "zram.zswap",
+      "section": "system",
+      "title": "Compressed swap",
+      "kind": "zram_zswap",
+      "owner": "kassadin",
+      "risk": "low",
+      "reboot": false,
+      "actionable": false
+    },
+    {
+      "id": "boot.fallback",
+      "section": "boot",
+      "title": "Boot fallback",
+      "kind": "boot_fallback",
+      "owner": "kassadin",
+      "risk": "high",
+      "reboot": false,
+      "actionable": false
+    },
+    {
+      "id": "boot.cmdline",
+      "section": "boot",
+      "title": "Kernel cmdline",
+      "kind": "boot_cmdline",
+      "owner": "kassadin",
+      "risk": "high",
+      "reboot": true,
+      "actionable": false
+    },
+    {
+      "id": "trim.timer",
+      "section": "system",
+      "title": "SSD trim",
+      "kind": "unit_enabled",
+      "unit": "fstrim.timer",
+      "owner": "kassadin",
+      "risk": "low",
+      "reboot": false,
+      "actionable": false
+    },
+    {
+      "id": "sched.scx",
+      "section": "system",
+      "title": "sched_ext",
+      "kind": "sched_scx",
+      "owner": "kassadin",
+      "risk": "low",
+      "reboot": false,
+      "actionable": false
+    },
+    {
+      "id": "power.profile",
+      "section": "system",
+      "title": "Power profile",
+      "kind": "power_profile",
+      "owner": "kassadin",
+      "risk": "low",
+      "reboot": false,
+      "actionable": false
+    }
+  ]
+}

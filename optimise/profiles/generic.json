@@ -1,0 +1,47 @@
+{
+  "id": "generic",
+  "label": "Generic Linux desktop",
+  "detect": {},
+  "items": [
+    {
+      "id": "zram.zswap",
+      "section": "system",
+      "title": "Compressed swap",
+      "kind": "zram_zswap",
+      "owner": "kassadin",
+      "risk": "low",
+      "reboot": false,
+      "actionable": false
+    },
+    {
+      "id": "boot.fallback",
+      "section": "boot",
+      "title": "Boot fallback",
+      "kind": "boot_fallback",
+      "owner": "kassadin",
+      "risk": "high",
+      "reboot": false,
+      "actionable": false
+    },
+    {
+      "id": "fs.noatime",
+      "section": "system",
+      "title": "Root noatime",
+      "kind": "fs_noatime",
+      "owner": "kassadin",
+      "risk": "low",
+      "reboot": false,
+      "actionable": false
+    },
+    {
+      "id": "power.profile",
+      "section": "system",
+      "title": "Power profile",
+      "kind": "power_profile",
+      "owner": "kassadin",
+      "risk": "low",
+      "reboot": false,
+      "actionable": false
+    }
+  ]
+}
