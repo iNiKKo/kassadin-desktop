@@ -46,7 +46,7 @@ def status():
     out = []
     for h in cfg.get("hosts", []):
         host = str(h.get("ssh", ""))
-        entry = {"name": h.get("name", host), "reachable": False,
+        entry = {"name": h.get("name", host), "ssh": host, "reachable": False,
                  "games": [], "services": []}
         units = [g.get("unit") for g in h.get("games", [])] + \
                 [s.get("unit") for s in h.get("services", [])]
