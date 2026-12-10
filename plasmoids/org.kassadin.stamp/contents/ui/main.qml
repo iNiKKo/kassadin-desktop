@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Layouts
+import QtQuick.Window
 import org.kde.plasma.plasmoid
 import org.kde.plasma.core as PlasmaCore
 import org.kde.plasma.plasma5support as P5
@@ -7,6 +8,9 @@ import org.kde.plasma.plasma5support as P5
 PlasmoidItem {
     id: root
     Plasmoid.backgroundHints: PlasmaCore.Types.NoBackground
+    // Decorative watermark: yield the bottom strip to the functional right HUD
+    // on 1080p and smaller displays.
+    visible: Screen.height >= 1200
 
     implicitWidth: 368
     implicitHeight: 56
