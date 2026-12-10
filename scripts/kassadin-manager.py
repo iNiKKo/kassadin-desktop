@@ -581,7 +581,7 @@ if (d) {{
     var colX = Math.max(32, Math.floor((g.width - 32 - 368 - panelL) / 16) * 16);
     var stampY = Math.max(80, Math.floor((g.height - 32 - 56 - panelT) / 16) * 16);
     var pos = {{
-        "org.kassadin.righthud":  [colX, 64, 368, 544],
+        "org.kassadin.righthud":  [colX, 64, 368, Math.min(1200, g.height - 96)],
         "org.kassadin.stamp":     [colX, stampY, 368, 56],
         "org.kassadin.stash":     [32, 32, 112, 80]
     }};

@@ -19,3 +19,6 @@ The installer now exposes **SYSTEM // OPTIMISE** as a SYSTEM module, and the sam
 See `optimise/README.md` for profiles, snapshot locations and safety rules.
 
 The installer card and preview are generated from the module registry, so the new optimiser and Game Target Boost descriptions stay in sync with the code.
+
+## Right HUD scaling
+The right HUD measures the active screen and scales its whole card stack uniformly to fit. On 1080p and smaller displays the decorative stamp is hidden so the functional cards keep the height; below about 72% scale the stack becomes scrollable instead of clipping. QML scales the vector/text content directly, so there is no bitmap resampling.
