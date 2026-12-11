@@ -43,6 +43,8 @@ No hostnames, IPs or user names are stored in the profiles.
 Check-only rows cover ReBAR, Mesa policy, KWin direct scanout/tearing, amd-pstate,
 NVMe scheduler/APST, Ambessa LTS availability, and the CachyOS GameMode/ananicy
 conflict. They never make the card non-optimal; they show an amber advisory instead.
+The runtime rows also expose the C-state driver, zram algorithm/usage and stall
+counters, the SCX runtime mode, and SMARTD/LTS state on the server.
 
 The Arch server profile deliberately does not edit `fstab` or a measured UKI. Limine
 and UKI need dedicated fallback backends before boot writes are considered safe.

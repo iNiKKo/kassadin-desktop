@@ -173,15 +173,18 @@ def package_installed(name):
     return r.returncode == 0
 
 
-def zram_active():
-    for path in glob.glob("/sys/block/zram*/disksize"):
-        value = read(path, "0")
+def zram_device():
+    for path in sorted(glob.glob("/sys/block/zram*/disksize")):
         try:
-            if int(value) > 0:
-                return True
+            if int(read(path, "0")) > 0:
+                return os.path.basename(os.path.dirname(path))
         except ValueError:
             pass
-    return False
+    return ""
+
+
+def zram_active():
+    return bool(zram_device())
 
 
 def zswap_enabled():
@@ -193,6 +196,36 @@ def sysfs_active(path):
     value = read(path)
     match = re.search(r"\[([^\]]+)\]", value)
     return match.group(1) if match else value
+
+
+def human_bytes(value):
+    try:
+        size = float(value)
+    except (TypeError, ValueError):
+        return "?"
+    for unit in ("B", "K", "M", "G", "T"):
+        if size < 1024 or unit == "T":
+            return f"{size:.0f}{unit}" if unit == "B" else f"{size:.1f}{unit}"
+        size /= 1024
+    return f"{size:.1f}T"
+
+
+def memory_stalls():
+    allocstall = 0
+    compact = 0
+    for line in read("/proc/vmstat").splitlines():
+        parts = line.split()
+        if len(parts) != 2:
+            continue
+        if parts[0].startswith("allocstall_"):
+            allocstall += int(parts[1])
+        elif parts[0] == "compact_stall":
+            compact = int(parts[1])
+    psi = 0.0
+    match = re.search(r"some avg10=([0-9.]+)", read("/proc/pressure/memory"))
+    if match:
+        psi = float(match.group(1))
+    return allocstall, compact, psi
 
 
 def default_iface():
@@ -295,12 +328,19 @@ def check_sysctl(item):
 
 
 def check_zram_zswap(_item):
-    zram = zram_active()
+    device = zram_device()
     zswap = zswap_enabled()
-    if zram and zswap:
+    if device and zswap:
         return "drift", "double compression", False
-    if zram:
-        return "ok", "zram only", False
+    if device:
+        alg = sysfs_active(f"/sys/block/{device}/comp_algorithm").upper() or "ZRAM"
+        disksize = read(f"/sys/block/{device}/disksize")
+        mm = read(f"/sys/block/{device}/mm_stat").split()
+        data = mm[0] if mm else ""
+        allocstall, compact, psi = memory_stalls()
+        stall = allocstall + compact
+        detail = f"{alg} {human_bytes(disksize)} · {human_bytes(data)} · STALL {stall}"
+        return "ok", detail, stall > 0 or psi > 0.5
     if zswap:
         return "ok", "zswap only", False
     return "ok", "no compressed swap", False
@@ -429,7 +469,12 @@ def check_scx(item):
     ops = read("/sys/kernel/sched_ext/root/ops", "").strip()
     if not ops.startswith("lavd"):
         return "drift", "scx: " + (ops or "not attached"), False
-    return "ok", "scx_lavd", False
+    detail = "scx_lavd"
+    state = run(["scxctl", "get"]).stdout.strip()
+    match = re.search(r"in ([A-Za-z]+) mode", state)
+    if match:
+        detail += " · " + match.group(1)
+    return "ok", detail, False
 
 
 def check_power_profile(item):
@@ -525,19 +570,21 @@ def check_gpu_platform(_item):
 
 
 def check_platform_power(_item):
-    """Check-only: amd-pstate, EPP, boost, NVMe scheduler/APST."""
+    """Check-only: C-state driver, amd-pstate/EPP, NVMe scheduler."""
     notes = []
     warn = False
+    driver = read("/sys/devices/system/cpu/cpuidle/current_driver")
+    notes.append("CSTATE " + ("NONE" if driver == "none" else (driver.upper() or "?")))
+
     status = read("/sys/devices/system/cpu/amd_pstate/status")
     if status:
-        notes.append("PSTATE " + status.upper())
+        notes.append("PSTATE ACT" if status == "active" else "PSTATE " + status.upper())
         if status != "active":
             warn = True
         prefcore = read("/sys/devices/system/cpu/amd_pstate/prefcore")
-        if prefcore:
-            notes.append("PREFCORE " + prefcore.upper())
-            if prefcore != "enabled":
-                warn = True
+        if prefcore and prefcore != "enabled":
+            notes.append("PREFCORE OFF")
+            warn = True
         epp = read("/sys/devices/system/cpu/cpu0/cpufreq/energy_performance_preference")
         if epp:
             notes.append("EPP " + epp.upper())
@@ -550,14 +597,11 @@ def check_platform_power(_item):
     nvme = first_nvme()
     if nvme:
         scheduler = sysfs_active(os.path.join(nvme, "queue/scheduler"))
-        notes.append("NVME " + (scheduler.upper() if scheduler else "?"))
         if scheduler and scheduler != "none":
+            notes.append("NVME " + scheduler.upper())
             warn = True
-        apst = read("/sys/module/nvme_core/parameters/default_ps_max_latency_us")
-        if apst == "0":
-            notes.append("APST OFF")
-        elif apst:
-            notes.append("APST " + apst)
+        elif scheduler:
+            notes.append("NVME NONE")
 
     if not notes:
         return "unsupported", "no platform data", False
@@ -616,13 +660,17 @@ def check_mthp(item):
 
 def check_server_health(_item):
     watchdog = systemd_watchdog()
-    nmi = sysctl_value("kernel.nmi_watchdog") or "?"
     master = sysctl_value("kernel.watchdog") or "?"
     panic = sysctl_value("kernel.panic") or "?"
     hard = sysctl_value("kernel.hardlockup_panic") or "?"
     soft = sysctl_value("kernel.softlockup_panic") or "?"
+    smartd = unit_status("smartd.service")["active"]
     lts = pacman_pkg("linux-lts")
-    notes = [f"WD {watchdog.upper() or '0'}", f"NMI {nmi}", "LTS " + ("YES" if lts else "NO")]
+    notes = [
+        f"WD {watchdog.upper() or '0'}",
+        "SMARTD " + ("ON" if smartd else "OFF"),
+        "LTS " + ("YES" if lts else "NO"),
+    ]
     # On some x86 kernels the legacy nmi_watchdog sysctl reads 0 even while the
     # hardlockup detector reports "NMI watchdog: Enabled". The master
     # kernel.watchdog switch plus the panic flags are the reliable contract.
@@ -632,6 +680,7 @@ def check_server_health(_item):
         or panic in ("0", "")
         or hard != "1"
         or soft != "1"
+        or not smartd
     )
     if drift:
         return "drift", " · ".join(notes), not lts

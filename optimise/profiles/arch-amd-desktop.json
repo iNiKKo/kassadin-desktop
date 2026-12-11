@@ -117,6 +117,7 @@
         "snd_hda_intel.power_save_controller=N",
         "nvme_core.default_ps_max_latency_us=0",
         "cpufreq.default_governor=performance",
+        "nowatchdog",
         "mitigations=off"
       ]
     },
