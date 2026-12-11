@@ -1,7 +1,12 @@
 {
   "id": "arch-amd-desktop",
   "label": "Arch / AMD desktop",
-  "detect": { "os_id": ["arch"], "cpu_vendor": "amd" },
+  "detect": {
+    "os_id": [
+      "arch"
+    ],
+    "cpu_vendor": "amd"
+  },
   "items": [
     {
       "id": "sysctl.latency",
@@ -21,6 +26,8 @@
         "vm.dirty_bytes": "268435456",
         "vm.dirty_background_bytes": "67108864",
         "vm.max_map_count": "1048576",
+        "vm.watermark_boost_factor": "1",
+        "vm.page_lock_unfairness": "1",
         "kernel.nmi_watchdog": "0",
         "kernel.split_lock_mitigate": "0",
         "kernel.sysrq": "1",
@@ -61,6 +68,29 @@
       "actionable": false
     },
     {
+      "id": "mem.mthp",
+      "section": "system",
+      "title": "Multi-size THP",
+      "kind": "tmpfiles",
+      "owner": "kassadin",
+      "risk": "low",
+      "reboot": false,
+      "actionable": true,
+      "sizes": [
+        64,
+        128,
+        256,
+        512
+      ],
+      "file": "/etc/tmpfiles.d/99-kassadin-mthp.conf",
+      "writes": {
+        "/sys/kernel/mm/transparent_hugepage/hugepages-64kB/enabled": "madvise",
+        "/sys/kernel/mm/transparent_hugepage/hugepages-128kB/enabled": "madvise",
+        "/sys/kernel/mm/transparent_hugepage/hugepages-256kB/enabled": "madvise",
+        "/sys/kernel/mm/transparent_hugepage/hugepages-512kB/enabled": "madvise"
+      }
+    },
+    {
       "id": "boot.fallback",
       "section": "boot",
       "title": "Boot fallback",
@@ -85,6 +115,8 @@
         "btusb.enable_autosuspend=N",
         "snd_hda_intel.power_save=0",
         "snd_hda_intel.power_save_controller=N",
+        "nvme_core.default_ps_max_latency_us=0",
+        "cpufreq.default_governor=performance",
         "mitigations=off"
       ]
     },
@@ -118,16 +150,63 @@
       "risk": "medium",
       "reboot": false,
       "actionable": true,
-      "packages": ["scx-scheds", "scx-tools"],
+      "packages": [
+        "scx-scheds",
+        "scx-tools"
+      ],
       "config": "/etc/scx_loader.toml",
       "scheduler": "scx_lavd",
-      "flags": ["--performance"]
+      "flags": [
+        "--performance"
+      ]
+    },
+    {
+      "id": "sync.ntsync",
+      "section": "system",
+      "title": "NT sync",
+      "kind": "ntsync",
+      "owner": "kassadin",
+      "risk": "low",
+      "reboot": false,
+      "actionable": true,
+      "file": "/etc/modules-load.d/ntsync.conf"
+    },
+    {
+      "id": "net.eee",
+      "section": "system",
+      "title": "EEE off",
+      "kind": "ethtool_eee",
+      "owner": "kassadin",
+      "risk": "low",
+      "reboot": false,
+      "actionable": true,
+      "file": "/etc/systemd/system/kassadin-eee-off.service"
     },
     {
       "id": "power.profile",
       "section": "system",
       "title": "Power profile",
       "kind": "power_profile",
+      "owner": "kassadin",
+      "risk": "low",
+      "reboot": false,
+      "actionable": false
+    },
+    {
+      "id": "gpu.platform",
+      "section": "system",
+      "title": "GPU platform",
+      "kind": "gpu_platform",
+      "owner": "kassadin",
+      "risk": "low",
+      "reboot": false,
+      "actionable": false
+    },
+    {
+      "id": "platform.power",
+      "section": "system",
+      "title": "CPU + NVMe",
+      "kind": "platform_power",
       "owner": "kassadin",
       "risk": "low",
       "reboot": false,

@@ -11,9 +11,10 @@ Clones into `~/.local/share/kassadin` and opens the **KASSADIN Installer** UI in
 ## SYSTEM // OPTIMISE
 The installer now exposes **SYSTEM // OPTIMISE** as a SYSTEM module, and the same engine lives inside the Game Target Boost HUD. It is profile-based, snapshot-backed and revertable:
 
-- `arch-amd-desktop` — full FPS/latency profile, BLS boot counting, `scx_lavd`, optional `mitigations=off`;
-- `cachyos-intel-desktop` — CachyOS defaults stay owned by the distro; SCX is configured on top;
-- `arch-server` — server/network sysctl profile; UKI boot stays detect-only;
+- `arch-amd-desktop` — full FPS/latency profile, BLS boot counting, `scx_lavd`, mTHP, `ntsync`, EEE off, optional `mitigations=off`;
+- `cachyos-intel-desktop` — CachyOS defaults stay owned by the distro; SCX, mTHP, `ntsync` and EEE are configured on top;
+- `arch-server` — server/network sysctl plus hardware watchdog and panic policy; UKI boot stays detect-only;
+- check-only advisories cover ReBAR, Mesa policy, KWin scanout, amd-pstate, NVMe and the CachyOS GameMode/ananicy conflict;
 - Limine and UKI boot writes are intentionally unsupported until they have their own fallback backend.
 
 See `optimise/README.md` for profiles, snapshot locations and safety rules.

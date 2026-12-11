@@ -36,9 +36,13 @@ No hostnames, IPs or user names are stored in the profiles.
 
 | Profile | Runtime apply | Boot apply |
 |---|---|---|
-| `arch-amd-desktop` | sysctl, zram/zswap, scx_lavd | systemd-boot BLS + boot counting |
-| `cachyos-intel-desktop` | scx_lavd; CachyOS sysctl stays distro-managed | Limine detect-only |
-| `arch-server` | server/network sysctl | UKI detect-only |
+| `arch-amd-desktop` | sysctl, zram/zswap, scx_lavd, mTHP, ntsync, EEE | systemd-boot BLS + boot counting |
+| `cachyos-intel-desktop` | scx_lavd, mTHP, ntsync, EEE; CachyOS sysctl stays distro-managed | Limine detect-only |
+| `arch-server` | server/network sysctl, hardware watchdog + panic policy | UKI detect-only |
+
+Check-only rows cover ReBAR, Mesa policy, KWin direct scanout/tearing, amd-pstate,
+NVMe scheduler/APST, Ambessa LTS availability, and the CachyOS GameMode/ananicy
+conflict. They never make the card non-optimal; they show an amber advisory instead.
 
 The Arch server profile deliberately does not edit `fstab` or a measured UKI. Limine
 and UKI need dedicated fallback backends before boot writes are considered safe.
@@ -51,9 +55,15 @@ inside the Game Target Boost HUD.
 `arch-amd-desktop` is tuned for FPS and latency, accepting more idle power and heat:
 
 - zram-oriented memory: swappiness `100`, page-cluster `0`, dirty writeback capped at
-  `256M` / `64M`;
+  `256M` / `64M`, `watermark_boost_factor=1` and `page_lock_unfairness=1` for fewer
+  fragmentation/page-lock stalls;
+- multi-size THP: 64/128/256/512K enabled as `madvise` while 2M stays inherited from
+  the top-level `always` policy; persisted with `systemd-tmpfiles`;
 - lower network latency: `netdev_max_backlog=4096`, no slow-start after idle,
-  `tcp_notsent_lowat=131072`, MTU probing and faster FIN cleanup;
+  `tcp_notsent_lowat=131072`, MTU probing and faster FIN cleanup, plus EEE off on the
+  active wired NIC through a snapshot-backed oneshot unit;
+- NT synchronization: `ntsync` persisted in `modules-load.d` so Proton/Wine can use the
+  kernel driver without relying on a udev autoload;
 - recovery: `kernel.sysrq=1` and `kernel.panic=10`;
 - boot tokens: PCIe ASPM `performance`, USB/BT/HDA autosuspend disabled so input and
   audio do not wake from low-power states, and `mitigations=off` for CPU performance;
@@ -70,6 +80,9 @@ does not disable Bluetooth or audio; it keeps those devices powered for latency.
 
 - **Snapshot first.** Every apply writes `/var/lib/kassadin-optimise/snapshots/<ts>/`
   with `manifest.json`, the original files, and a standalone `restore.sh`.
+- **Runtime state is captured too.** mTHP sysfs values and the previous EEE state are
+  recorded in the manifest, so `revert` restores them immediately as well as removing
+  the persistent unit/tmpfiles file.
 - **Only drifted items are touched.** Items already matching are left alone.
 - **Boot items are BLS-only.** The optimiser never edits the running entry. It
   creates `zzz-kassadin-optimised+3.conf`, keeps the original untouched, and relies

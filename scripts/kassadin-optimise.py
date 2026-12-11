@@ -101,6 +101,15 @@ def kernel_config(flag):
 def bootloader():
     if os.path.exists("/etc/default/limine"):
         return "limine"
+    # bootctl works as the desktop user even when /boot/EFI is root-only, so it
+    # is the reliable way to distinguish a measured UKI from a BLS entry set.
+    if shutil.which("bootctl"):
+        status = run(["bootctl", "status"]).stdout
+        if "systemd-boot" in status:
+            if "Measured UKI: yes" in status:
+                return "systemd-boot-uki"
+            if os.path.isdir(BLS_DIR):
+                return "systemd-boot-bls"
     if glob.glob("/boot/EFI/Linux/*.efi"):
         return "systemd-boot-uki"
     if os.path.isdir(BLS_DIR):
@@ -177,6 +186,62 @@ def zram_active():
 
 def zswap_enabled():
     return read("/sys/module/zswap/parameters/enabled", "N") in ("Y", "1", "y", "yes")
+
+
+def sysfs_active(path):
+    """Return the bracketed active value from a sysfs choice file."""
+    value = read(path)
+    match = re.search(r"\[([^\]]+)\]", value)
+    return match.group(1) if match else value
+
+
+def default_iface():
+    r = run(["ip", "-o", "route", "show", "default"])
+    for line in r.stdout.splitlines():
+        parts = line.split()
+        if "dev" in parts:
+            return parts[parts.index("dev") + 1]
+    return ""
+
+
+def first_nvme():
+    disks = sorted(glob.glob("/sys/block/nvme*n1"))
+    return disks[0] if disks else ""
+
+
+def desktop_homes():
+    homes = [p for p in glob.glob("/home/*") if os.path.isdir(p)]
+    return homes or ["/root"]
+
+
+def pacman_pkg(name):
+    if not shutil.which("pacman"):
+        return None
+    r = run(["pacman", "-Q", name])
+    if r.returncode != 0:
+        return None
+    parts = r.stdout.strip().split()
+    return (parts[0], parts[1]) if len(parts) >= 2 else (name, "")
+
+
+def gpu_bdfs():
+    found = []
+    for device in glob.glob("/sys/bus/pci/devices/*"):
+        klass = read(os.path.join(device, "class"))
+        if klass in ("0x030000", "0x030200", "0x038000"):
+            found.append(os.path.basename(device))
+    return found
+
+
+def lspci_region0(bdf):
+    r = run(["lspci", "-vv", "-s", bdf])
+    match = re.search(r"(?:Region 0: )?Memory at .*?\[size=([0-9]+[MG])\]", r.stdout)
+    return match.group(1) if match else ""
+
+
+def systemd_watchdog():
+    r = run(["systemctl", "show", "-p", "RuntimeWatchdogUSec", "--value"])
+    return r.stdout.strip()
 
 
 def current_boot_id():
@@ -367,12 +432,13 @@ def check_scx(item):
     return "ok", "scx_lavd", False
 
 
-def check_power_profile(_item):
+def check_power_profile(item):
     if not shutil.which("powerprofilesctl"):
         return "unsupported", "power-profiles-daemon missing", False
     value = run(["powerprofilesctl", "get"]).stdout.strip()
-    if value == "performance":
-        return "ok", "performance", False
+    accepted = item.get("accepted", ["performance"])
+    if value in accepted:
+        return "ok", value or "performance", False
     return "drift", value or "unknown", False
 
 
@@ -407,6 +473,192 @@ def check_limine_snapshots(_item):
     return "ok", "snapper entries enabled", False
 
 
+def check_gpu_platform(_item):
+    """Check-only: ReBAR, Mesa policy, KWin scanout/tearing."""
+    notes = []
+    warn = False
+    bdfs = gpu_bdfs()
+    if not bdfs:
+        return "unsupported", "no GPU", False
+    size = lspci_region0(bdfs[0])
+    if not size:
+        notes.append("REBAR ?")
+        warn = True
+    elif size.endswith("G"):
+        notes.append(f"REBAR {size}")
+    else:
+        notes.append(f"REBAR {size}")
+        warn = True
+
+    mesa = pacman_pkg("mesa")
+    if mesa:
+        name, version = mesa
+        if "git" in name or "devel" in version:
+            notes.append("MESA GIT")
+            warn = True
+        else:
+            notes.append("MESA " + version.split("-")[0])
+    else:
+        notes.append("MESA ?")
+
+    scanout_off = False
+    for path in ["/etc/environment"] + glob.glob("/etc/environment.d/*.conf"):
+        if "KWIN_DRM_NO_DIRECT_SCANOUT=1" in read(path):
+            scanout_off = True
+    for home in desktop_homes():
+        for path in glob.glob(os.path.join(home, ".config/environment.d/*.conf")):
+            if "KWIN_DRM_NO_DIRECT_SCANOUT=1" in read(path):
+                scanout_off = True
+    notes.append("SCANOUT OFF" if scanout_off else "SCANOUT ON")
+    warn = warn or scanout_off
+
+    tearing = ""
+    for home in desktop_homes():
+        for line in read(os.path.join(home, ".config/kwinrc")).splitlines():
+            if line.strip().startswith("AllowTearing="):
+                tearing = line.split("=", 1)[1].strip()
+    if tearing == "true":
+        notes.append("TEAR ON")
+    elif tearing == "false":
+        notes.append("TEAR OFF")
+    return "ok", " · ".join(notes), warn
+
+
+def check_platform_power(_item):
+    """Check-only: amd-pstate, EPP, boost, NVMe scheduler/APST."""
+    notes = []
+    warn = False
+    status = read("/sys/devices/system/cpu/amd_pstate/status")
+    if status:
+        notes.append("PSTATE " + status.upper())
+        if status != "active":
+            warn = True
+        prefcore = read("/sys/devices/system/cpu/amd_pstate/prefcore")
+        if prefcore:
+            notes.append("PREFCORE " + prefcore.upper())
+            if prefcore != "enabled":
+                warn = True
+        epp = read("/sys/devices/system/cpu/cpu0/cpufreq/energy_performance_preference")
+        if epp:
+            notes.append("EPP " + epp.upper())
+            if epp != "performance":
+                warn = True
+        if read("/sys/devices/system/cpu/cpufreq/boost") == "0":
+            notes.append("BOOST OFF")
+            warn = True
+
+    nvme = first_nvme()
+    if nvme:
+        scheduler = sysfs_active(os.path.join(nvme, "queue/scheduler"))
+        notes.append("NVME " + (scheduler.upper() if scheduler else "?"))
+        if scheduler and scheduler != "none":
+            warn = True
+        apst = read("/sys/module/nvme_core/parameters/default_ps_max_latency_us")
+        if apst == "0":
+            notes.append("APST OFF")
+        elif apst:
+            notes.append("APST " + apst)
+
+    if not notes:
+        return "unsupported", "no platform data", False
+    return "ok", " · ".join(notes), warn
+
+
+def check_ntsync(_item):
+    mode = kernel_config("CONFIG_NTSYNC")
+    if mode not in ("y", "m"):
+        return "unsupported", "kernel lacks ntsync", False
+    loaded = any(line.startswith("ntsync ") for line in read("/proc/modules").splitlines())
+    device = os.path.exists("/dev/ntsync")
+    persisted = any(
+        line.strip() == "ntsync"
+        for path in glob.glob("/etc/modules-load.d/*.conf")
+        for line in read(path).splitlines()
+    )
+    if device and loaded and persisted:
+        return "ok", "loaded + persisted", False
+    if device and loaded:
+        return "drift", "not persisted", False
+    return "drift", "module not loaded", False
+
+
+def check_ethtool_eee(_item):
+    if not shutil.which("ethtool"):
+        return "unsupported", "no ethtool", False
+    iface = default_iface()
+    if not iface:
+        return "unsupported", "no default iface", False
+    r = run(["ethtool", "--show-eee", iface])
+    if r.returncode != 0:
+        return "unsupported", f"{iface}: no EEE", False
+    text = r.stdout.lower()
+    if "eee status: enabled" in text:
+        return "drift", f"EEE on ({iface})", False
+    if "eee status: disabled" in text:
+        return "ok", f"EEE off ({iface})", False
+    return "unsupported", f"{iface}: EEE unknown", False
+
+
+def check_mthp(item):
+    wanted = item.get("sizes", [64, 128, 256, 512])
+    paths = {
+        size: f"/sys/kernel/mm/transparent_hugepage/hugepages-{size}kB/enabled"
+        for size in wanted
+    }
+    present = [size for size, path in paths.items() if os.path.exists(path)]
+    if not present:
+        return "unsupported", "no mTHP", False
+    bad = [size for size in present if sysfs_active(paths[size]) != "madvise"]
+    if bad:
+        return "drift", f"{len(bad)}/{len(present)} not madvise", False
+    return "ok", f"{len(present)} sizes madvise", False
+
+
+def check_server_health(_item):
+    watchdog = systemd_watchdog()
+    nmi = sysctl_value("kernel.nmi_watchdog") or "?"
+    master = sysctl_value("kernel.watchdog") or "?"
+    panic = sysctl_value("kernel.panic") or "?"
+    hard = sysctl_value("kernel.hardlockup_panic") or "?"
+    soft = sysctl_value("kernel.softlockup_panic") or "?"
+    lts = pacman_pkg("linux-lts")
+    notes = [f"WD {watchdog.upper() or '0'}", f"NMI {nmi}", "LTS " + ("YES" if lts else "NO")]
+    # On some x86 kernels the legacy nmi_watchdog sysctl reads 0 even while the
+    # hardlockup detector reports "NMI watchdog: Enabled". The master
+    # kernel.watchdog switch plus the panic flags are the reliable contract.
+    drift = (
+        watchdog in ("", "0", "0us")
+        or master != "1"
+        or panic in ("0", "")
+        or hard != "1"
+        or soft != "1"
+    )
+    if drift:
+        return "drift", " · ".join(notes), not lts
+    return "ok", " · ".join(notes), not lts
+
+
+def check_doku_health(_item):
+    ananicy = run(["systemctl", "is-active", "ananicy-cpp"]).stdout.strip() == "active"
+    gamemode = package_installed("gamemode")
+    sync = unit_state("limine-snapper-sync.service") == "enabled"
+    notes = []
+    warn = False
+    if ananicy and gamemode:
+        notes.append("ANANICY+GAMEMODE")
+        warn = True
+    elif ananicy:
+        notes.append("ANANICY")
+    elif gamemode:
+        notes.append("GAMEMODE")
+    else:
+        notes.append("NO PRIO DAEMON")
+    if bootloader() == "limine":
+        notes.append("LIMINE SYNC" if sync else "LIMINE SYNC OFF")
+        warn = warn or not sync
+    return "ok", " · ".join(notes), warn
+
+
 CHECKS = {
     "sysctl": check_sysctl,
     "zram_zswap": check_zram_zswap,
@@ -421,6 +673,14 @@ CHECKS = {
     "package": check_package,
     "cachyos_baseline": check_cachyos_baseline,
     "limine_snapshots": check_limine_snapshots,
+    "gpu_platform": check_gpu_platform,
+    "platform_power": check_platform_power,
+    "ntsync": check_ntsync,
+    "ethtool_eee": check_ethtool_eee,
+    "mthp": check_mthp,
+    "tmpfiles": check_mthp,
+    "server_health": check_server_health,
+    "doku_health": check_doku_health,
 }
 
 
@@ -534,7 +794,7 @@ def _snapshot_root():
     return root
 
 
-def snapshot_files(profile, files, units=None):
+def snapshot_files(profile, files, units=None, sysfs=None, eee=None):
     root = _snapshot_root()
     files_dir = os.path.join(root, "files")
     os.makedirs(files_dir, exist_ok=True)
@@ -543,7 +803,11 @@ def snapshot_files(profile, files, units=None):
         "profile": profile.get("id"),
         "files": [],
         "units": units or {},
+        "sysfs": [],
+        "eee": eee or [],
     }
+    for path, value in (sysfs or {}).items():
+        manifest["sysfs"].append({"path": path, "value": value})
     for path in files:
         rel = path.lstrip("/")
         backup = os.path.join(files_dir, rel)
@@ -565,6 +829,13 @@ def snapshot_files(profile, files, units=None):
             else:
                 fh.write(f"rm -f {json.dumps(entry['path'])}\n")
         fh.write("sysctl --system >/dev/null 2>&1 || true\n")
+        for entry in manifest.get("sysfs", []):
+            if entry.get("value"):
+                fh.write(f"printf '%s\\n' {json.dumps(entry['value'])} > {json.dumps(entry['path'])} 2>/dev/null || true\n")
+        for entry in manifest.get("eee", []):
+            if entry.get("enabled") and entry.get("iface"):
+                fh.write(f"ethtool --set-eee {json.dumps(entry['iface'])} eee on >/dev/null 2>&1 || true\n")
+        fh.write("systemctl daemon-reexec >/dev/null 2>&1 || true\n")
         if manifest["units"]:
             fh.write("systemctl daemon-reload >/dev/null 2>&1 || true\n")
             for unit, state in manifest["units"].items():
@@ -756,6 +1027,105 @@ def apply_scx(item):
     return {"id": item.get("id"), "service": "scx_loader.service", "scheduler": "scx_lavd", "config": config}
 
 
+def apply_tmpfiles(item, stamp):
+    target = item.get("file")
+    writes = item.get("writes", {})
+    if not target or not writes:
+        raise RuntimeError("tmpfiles item incomplete")
+    os.makedirs(os.path.dirname(target), exist_ok=True)
+    lines = [
+        "# KASSADIN OPTIMISE — generated " + stamp,
+        "# profile item: " + item.get("id", ""),
+        "",
+    ]
+    for path, value in writes.items():
+        lines.append(f"w {path} - - - - {value}")
+    with open(target, "w", encoding="utf-8") as fh:
+        fh.write("\n".join(lines) + "\n")
+    for path, value in writes.items():
+        try:
+            with open(path, "w", encoding="utf-8") as fh:
+                fh.write(value + "\n")
+        except OSError:
+            pass
+    return target
+
+
+def apply_ntsync(item, stamp):
+    target = item.get("file", "/etc/modules-load.d/ntsync.conf")
+    os.makedirs(os.path.dirname(target), exist_ok=True)
+    with open(target, "w", encoding="utf-8") as fh:
+        fh.write("# KASSADIN OPTIMISE — generated " + stamp + "\nntsync\n")
+    r = run(["modprobe", "ntsync"])
+    if r.returncode != 0:
+        raise RuntimeError((r.stderr or r.stdout or "modprobe ntsync failed").strip())
+    if not os.path.exists("/dev/ntsync"):
+        raise RuntimeError("ntsync module loaded but /dev/ntsync missing")
+    return target
+
+
+def apply_ethtool_eee(item, stamp):
+    iface = default_iface()
+    if not iface:
+        raise RuntimeError("no default network interface")
+    ethtool = shutil.which("ethtool") or "/usr/bin/ethtool"
+    target = item.get("file", "/etc/systemd/system/kassadin-eee-off.service")
+    os.makedirs(os.path.dirname(target), exist_ok=True)
+    content = f"""# KASSADIN OPTIMISE — generated {stamp}
+[Unit]
+Description=Kassadin EEE off ({iface})
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh -c 'exec {ethtool} --set-eee {iface} eee off'
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target
+"""
+    with open(target, "w", encoding="utf-8") as fh:
+        fh.write(content)
+    run(["systemctl", "daemon-reload"])
+    r = run(["systemctl", "enable", "--now", "kassadin-eee-off.service"])
+    if r.returncode != 0:
+        raise RuntimeError((r.stderr or r.stdout or "could not enable EEE unit").strip())
+    # The oneshot may already be active from a previous apply, so set the PHY
+    # state directly as well as persisting it for the next boot.
+    run(["ethtool", "--set-eee", iface, "eee", "off"])
+    r = run(["ethtool", "--show-eee", iface])
+    if "EEE status: disabled" not in r.stdout:
+        raise RuntimeError("EEE still enabled after apply")
+    return target
+
+
+def apply_server_health(stamp):
+    watchdog = "/etc/systemd/system.conf.d/99-kassadin-watchdog.conf"
+    stability = "/etc/sysctl.d/99-kassadin-stability.conf"
+    os.makedirs(os.path.dirname(watchdog), exist_ok=True)
+    with open(watchdog, "w", encoding="utf-8") as fh:
+        fh.write(
+            "# KASSADIN OPTIMISE — generated " + stamp + "\n"
+            "[Manager]\nRuntimeWatchdogSec=30s\nRebootWatchdogSec=10min\n"
+        )
+    with open(stability, "w", encoding="utf-8") as fh:
+        fh.write(
+            "# KASSADIN OPTIMISE — generated " + stamp + "\n"
+            "kernel.panic = 10\n"
+            "kernel.panic_on_oops = 1\n"
+            "kernel.hardlockup_panic = 1\n"
+            "kernel.softlockup_panic = 1\n"
+            "kernel.nmi_watchdog = 1\n"
+            "kernel.watchdog = 1\n"
+            "kernel.watchdog_thresh = 10\n"
+        )
+    run(["systemctl", "daemon-reexec"])
+    run(["sysctl", "--system"])
+    run(["systemctl", "enable", "--now", "smartd.service"])
+    return {"files": [watchdog, stability]}
+
+
 def apply_profile(profile, dry_run=False):
     status = evaluate(profile)
     applied = []
@@ -763,6 +1133,8 @@ def apply_profile(profile, dry_run=False):
     planned = []
     targets = []
     units = {}
+    sysfs_restore = {}
+    eee_restore = []
     needs_reboot = False
 
     for item in profile.get("items", []):
@@ -798,6 +1170,35 @@ def apply_profile(profile, dry_run=False):
             })
             for unit in ("scx_loader.service", "scx.service"):
                 units.setdefault(unit, unit_status(unit))
+        elif kind == "tmpfiles":
+            target = item.get("file")
+            targets.append(target)
+            for path in item.get("writes", {}):
+                sysfs_restore[path] = sysfs_active(path)
+            planned.append({"id": current["id"], "kind": kind, "file": target})
+        elif kind == "ntsync":
+            target = item.get("file", "/etc/modules-load.d/ntsync.conf")
+            targets.append(target)
+            planned.append({"id": current["id"], "kind": kind, "file": target})
+        elif kind == "ethtool_eee":
+            target = item.get("file", "/etc/systemd/system/kassadin-eee-off.service")
+            targets.append(target)
+            units.setdefault("kassadin-eee-off.service", unit_status("kassadin-eee-off.service"))
+            iface = default_iface()
+            if iface:
+                probe = run(["ethtool", "--show-eee", iface])
+                eee_restore.append({
+                    "iface": iface,
+                    "enabled": "EEE status: enabled" in probe.stdout,
+                })
+            planned.append({"id": current["id"], "kind": kind, "file": target})
+        elif kind == "server_health":
+            targets.extend([
+                "/etc/systemd/system.conf.d/99-kassadin-watchdog.conf",
+                "/etc/sysctl.d/99-kassadin-stability.conf",
+            ])
+            units.setdefault("smartd.service", unit_status("smartd.service"))
+            planned.append({"id": current["id"], "kind": kind})
         else:
             skipped.append({"id": current["id"], "reason": "apply not implemented"})
 
@@ -809,7 +1210,13 @@ def apply_profile(profile, dry_run=False):
         result.update(status)
         return result
 
-    snap = snapshot_files(profile, sorted(set(targets)), units=units)
+    snap = snapshot_files(
+        profile,
+        sorted(set(targets)),
+        units=units,
+        sysfs=sysfs_restore,
+        eee=eee_restore,
+    )
     stamp = os.path.basename(snap)
     try:
         for item in profile.get("items", []):
@@ -825,10 +1232,22 @@ def apply_profile(profile, dry_run=False):
             elif item.get("kind") == "scx":
                 info = apply_scx(item)
                 applied.append(info)
+            elif item.get("kind") == "tmpfiles":
+                target = apply_tmpfiles(item, stamp)
+                applied.append({"id": current["id"], "kind": "tmpfiles", "file": target})
+            elif item.get("kind") == "ntsync":
+                target = apply_ntsync(item, stamp)
+                applied.append({"id": current["id"], "kind": "ntsync", "file": target})
+            elif item.get("kind") == "ethtool_eee":
+                target = apply_ethtool_eee(item, stamp)
+                applied.append({"id": current["id"], "kind": "ethtool_eee", "file": target})
+            elif item.get("kind") == "server_health":
+                info = apply_server_health(stamp)
+                applied.append({"id": current["id"], "kind": "server_health", **info})
         warnings = []
         for applied_item in applied:
             target = applied_item.get("file")
-            if not target:
+            if not target or not target.startswith(("/etc/sysctl.d", "/run/sysctl.d")):
                 continue
             r = run(["sysctl", "-p", target])
             if r.returncode != 0:
@@ -872,6 +1291,17 @@ def restore_snapshot(snap):
                 except FileNotFoundError:
                     pass
     run(["sysctl", "--system"])
+    for entry in manifest.get("sysfs", []):
+        if entry.get("value"):
+            try:
+                with open(entry["path"], "w", encoding="utf-8") as fh:
+                    fh.write(entry["value"] + "\n")
+            except OSError:
+                pass
+    for entry in manifest.get("eee", []):
+        if entry.get("enabled") and entry.get("iface"):
+            run(["ethtool", "--set-eee", entry["iface"], "eee", "on"])
+    run(["systemctl", "daemon-reexec"])
     if manifest.get("units"):
         run(["systemctl", "daemon-reload"])
         for unit, state in manifest["units"].items():

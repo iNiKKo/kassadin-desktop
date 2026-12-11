@@ -48,6 +48,16 @@
       "actionable": false
     },
     {
+      "id": "server.health",
+      "section": "system",
+      "title": "Watchdog + panic",
+      "kind": "server_health",
+      "owner": "kassadin",
+      "risk": "medium",
+      "reboot": false,
+      "actionable": true
+    },
+    {
       "id": "boot.fallback",
       "section": "boot",
       "title": "Boot fallback",
@@ -96,7 +106,8 @@
       "owner": "kassadin",
       "risk": "low",
       "reboot": false,
-      "actionable": false
+      "actionable": false,
+      "accepted": ["performance", "balanced"]
     }
   ]
 }

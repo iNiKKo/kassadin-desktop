@@ -191,33 +191,37 @@ Item {
                 color: "#D14343"
             }
 
-            Repeater {
-                model: root.optItems
-                delegate: RowLayout {
-                    required property var modelData
-                    Layout.fillWidth: true
-                    spacing: 6
-                    Rectangle {
-                        Layout.preferredWidth: 4
-                        Layout.preferredHeight: 4
-                        color: root.optColor(modelData.state, modelData.warn)
-                    }
-                    Text {
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 3
+                Repeater {
+                    model: root.optItems
+                    delegate: RowLayout {
+                        required property var modelData
                         Layout.fillWidth: true
-                        elide: Text.ElideRight
-                        text: String(modelData.title || "").toUpperCase()
-                        font.family: "IBM Plex Mono"
-                        font.pixelSize: 9
-                        color: modelData.state === "unsupported" ? "#5C605A" : "#A3A8AD"
-                    }
-                    Text {
-                        Layout.maximumWidth: 156
-                        horizontalAlignment: Text.AlignRight
-                        elide: Text.ElideRight
-                        text: String(modelData.detail || "").toUpperCase()
-                        font.family: "IBM Plex Mono"
-                        font.pixelSize: 9
-                        color: root.optColor(modelData.state, modelData.warn)
+                        spacing: 6
+                        Rectangle {
+                            Layout.preferredWidth: 4
+                            Layout.preferredHeight: 4
+                            color: root.optColor(modelData.state, modelData.warn)
+                        }
+                        Text {
+                            Layout.fillWidth: true
+                            elide: Text.ElideRight
+                            text: String(modelData.title || "").toUpperCase()
+                            font.family: "IBM Plex Mono"
+                            font.pixelSize: 9
+                            color: modelData.state === "unsupported" ? "#5C605A" : "#A3A8AD"
+                        }
+                        Text {
+                            Layout.maximumWidth: 156
+                            horizontalAlignment: Text.AlignRight
+                            elide: Text.ElideRight
+                            text: String(modelData.detail || "").toUpperCase()
+                            font.family: "IBM Plex Mono"
+                            font.pixelSize: 9
+                            color: root.optColor(modelData.state, modelData.warn)
+                        }
                     }
                 }
             }
